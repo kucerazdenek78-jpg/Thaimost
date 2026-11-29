@@ -8,6 +8,32 @@ function reklamy_seznam(): array
 {
     $w = REKLAMY_WEB;
     return [
+        // ——— Vánoce 2026: dárkové poukazy (foto + reel, AI Magnific + hudba Chrám) ———
+        [
+            'nazev' => 'Reel – Vánoční dárkový poukaz', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 8 s',
+            'kde' => 'Facebook a Instagram Reels a Stories', 'pridano' => '29. 11. 2026',
+            'soubor' => $w . 'assets/reklamy/vanoce-2026/vanoce-reel-9x16.mp4', 'nahled' => $w . 'assets/reklamy/vanoce-2026/vanoce-reel-9x16.jpg',
+            'pozn' => 'Vánoce 2026. AI video (Magnific) – festivní scéna se svíčkami, lotosem a baňkami + naše hudba Chrám. Dárkový poukaz na masáž jako vánoční dárek.',
+            'texty' => ['Hlavní text' => reklamy_text_vanoce(), 'Nadpis' => 'Vánoční dárkový poukaz na masáž',
+                        'Popis' => 'Dárek k Vánocům · online, e-mailem i na prodejně', 'Tlačítko' => 'Koupit poukaz'],
+        ],
+        [
+            'nazev' => 'Příspěvek – Vánoční dárkový poukaz', 'typ' => 'obrazek', 'format' => '4:5 · 1080×1350',
+            'kde' => 'Facebook a Instagram feed', 'pridano' => '29. 11. 2026',
+            'soubor' => $w . 'assets/reklamy/vanoce-2026/vanoce-feed-4x5.jpg',
+            'odkaz' => $w . 'assets/reklamy/vanoce-2026/vanoce-story-9x16.jpg', 'odkaz_text' => 'Verze Stories 9:16',
+            'pozn' => 'Vánoce 2026. Festivní foto (AI Magnific) se značkovým textem. Dárkový poukaz na thajskou masáž, rituál či wellness.',
+            'texty' => ['Hlavní text' => reklamy_text_vanoce(), 'Nadpis' => 'Vánoční dárkový poukaz na masáž',
+                        'Popis' => 'Dárek k Vánocům · online, e-mailem i na prodejně', 'Tlačítko' => 'Koupit poukaz'],
+        ],
+        [
+            'nazev' => 'Stories – Vánoční dárkový poukaz', 'typ' => 'obrazek', 'format' => '9:16 · 1080×1920',
+            'kde' => 'Facebook a Instagram Stories', 'pridano' => '29. 11. 2026',
+            'soubor' => $w . 'assets/reklamy/vanoce-2026/vanoce-story-9x16.jpg',
+            'pozn' => 'Vánoce 2026. Stories verze festivního foto se značkovým textem.',
+            'texty' => ['Hlavní text' => reklamy_text_vanoce(), 'Nadpis' => 'Vánoční dárkový poukaz na masáž',
+                        'Popis' => 'Dárek k Vánocům', 'Tlačítko' => 'Koupit poukaz'],
+        ],
         [
             'nazev' => 'Reel – Nová éra (spuštění online objednávek)', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 35 s',
             'kde' => 'Facebook a Instagram Reels a Stories', 'pridano' => '16. 11. 2026',
@@ -136,6 +162,15 @@ function reklamy_text_poukaz(): string
          . 'Tradiční thajská masáž, aroma masáž, rituály nebo vířivka se saunou. '
          . 'Masírují rodilé Thajky a Filipínky s certifikací chrámové školy Wat Pho. '
          . 'Poukaz objednáte osobně v salonu, poštou i e-mailem. Informace na tel. 778 429 329.';
+}
+
+function reklamy_text_vanoce(): string
+{
+    return "\u{1F381} Vánoční dárek, který opravdu potěší – dárkový poukaz do Thai Most. "
+         . 'Darujte svým blízkým chvíle klidu: tradiční thajskou masáž, aroma masáž, rituály nebo privátní wellness s vířivkou a saunou. '
+         . 'Masírují rodilé Thajky a Filipínky s certifikací chrámové školy Wat Pho. '
+         . 'Poukaz na libovolnou částku i na konkrétní masáž. Objednáte online, e-mailem i osobně na prodejně. '
+         . 'Stihněte vánoční dárek včas – tel. 778 429 329 · thaimost.cz';
 }
 
 function stranka_reklamy(array $u): void
