@@ -8,6 +8,15 @@ function reklamy_seznam(): array
 {
     $w = REKLAMY_WEB;
     return [
+        // ——— Mikuláš 2026: čert jako masér (AI Magnific + český dabing + lip-sync) ———
+        [
+            'nazev' => 'Reel – Mikuláš (čert masíruje)', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 8 s',
+            'kde' => 'Facebook a Instagram Reels a Stories', 'pridano' => '30. 11. 2026',
+            'soubor' => $w . 'assets/reklamy/mikulas-2026/mikulas-reel-9x16.mp4', 'nahled' => $w . 'assets/reklamy/mikulas-2026/mikulas-reel-9x16.jpg',
+            'pozn' => 'Mikuláš 2026. Humorné AI video (Magnific) – čert jako masér v thajském salonu, český dabing + lip-sync (ElevenLabs). Hláška „Nejlepší masáže v Mostě? Jenom u nás – Thajské masáže, třída SNP!“ Značkový end card: logo, tř. SNP 2654/26, 778 429 329, thaimost.cz.',
+            'texty' => ['Hlavní text' => reklamy_text_mikulas(), 'Nadpis' => 'Nejlepší masáže v Mostě – Thai Most',
+                        'Popis' => 'Mikulášská nadílka pro vaše tělo', 'Tlačítko' => 'Zobrazit web'],
+        ],
         // ——— Vánoce 2026: dárkové poukazy (foto + reel, AI Magnific + hudba Chrám) ———
         [
             'nazev' => 'Reel – Vánoční dárkový poukaz', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 8 s',
@@ -171,6 +180,14 @@ function reklamy_text_vanoce(): string
          . 'Masírují rodilé Thajky a Filipínky s certifikací chrámové školy Wat Pho. '
          . 'Poukaz na libovolnou částku i na konkrétní masáž. Objednáte online, e-mailem i osobně na prodejně. '
          . 'Stihněte vánoční dárek včas – tel. 778 429 329 · thaimost.cz';
+}
+
+function reklamy_text_mikulas(): string
+{
+    return "\u{1F608}\u{1F385} Nejlepší masáže v Mostě? Jenom u nás! "
+         . 'Mikulášská nadílka pro vaše tělo – dopřejte si nebo darujte tradiční thajskou masáž, aroma masáž, rituály nebo privátní wellness s vířivkou a saunou v Thai Most. '
+         . 'Masírují rodilé Thajky a Filipínky s certifikací chrámové školy Wat Pho. '
+         . 'tř. SNP 2654/26, Most · objednávky na thaimost.cz · 778 429 329';
 }
 
 function stranka_reklamy(array $u): void
