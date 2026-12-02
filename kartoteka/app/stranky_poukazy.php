@@ -118,7 +118,7 @@ function stranka_poukaz_novy(array $u): void
         <label>Od koho<input name="od_koho"></label>
         <label>Platba<select name="platba"><?= moznosti(['hotove' => 'Hotově', 'karta' => 'Kartou', 'prevod' => 'Převodem'], 'hotove') ?></select></label>
       </div>
-      <label>Věnování<input name="venovani" maxlength="120"></label>
+      <label>Přání <span class="muted small">(jen pro recepci, netiskne se)</span><input name="venovani" maxlength="120"></label>
       <div class="grid3">
         <label>Kupující – jméno<input name="objednal_jmeno"></label>
         <label>Telefon<input name="objednal_tel"></label>
@@ -225,7 +225,7 @@ function stranka_poukaz(array $u): void
             <dt>Hodnota</dt><dd><?= kc($p['hodnota']) ?><?= $p['sluzba_text'] ? ' · ' . h($p['sluzba_text']) : '' ?></dd>
             <dt>Zůstatek</dt><dd><b><?= kc($p['zustatek']) ?></b></dd>
             <dt>Pro / od</dt><dd><?= h($p['pro_koho'] ?: '—') ?> / <?= h($p['od_koho'] ?: '—') ?></dd>
-            <?php if ($p['venovani']): ?><dt>Věnování</dt><dd>„<?= h($p['venovani']) ?>“</dd><?php endif ?>
+            <?php if ($p['venovani']): ?><dt>Přání (netiskne se)</dt><dd>„<?= h($p['venovani']) ?>“</dd><?php endif ?>
             <dt>Objednal</dt><dd><?= h($p['objednal_jmeno']) ?> · <a href="tel:<?= h($p['objednal_tel']) ?>"><?= h(telefon_cz($p['objednal_tel'])) ?></a><?= $p['objednal_email'] ? ' · ' . h($p['objednal_email']) : '' ?></dd>
             <dt>Převzetí / platba</dt><dd><?= h($p['prevzeti'] ?: '—') ?> / <?= h($p['platba'] ?: '—') ?></dd>
             <?php if (trim((string)($p['cislo_tisteny'] ?? '')) !== ''): ?><dt>Číslo předtištěného poukazu</dt><dd><b><?= h($p['cislo_tisteny']) ?></b></dd><?php endif ?>
@@ -254,7 +254,7 @@ function stranka_poukaz(array $u): void
             <label>Věnováno (pro koho)<input name="pro_koho" value="<?= h($p['pro_koho']) ?>"></label>
             <label>Od koho<input name="od_koho" value="<?= h($p['od_koho']) ?>"></label>
           </div>
-          <label>Vzkaz / věnování na poukazu<textarea name="venovani" rows="2" maxlength="200"><?= h($p['venovani']) ?></textarea></label>
+          <label>Přání od objednatele <span class="muted small">(jen pro recepci, na poukaz se netiskne)</span><textarea name="venovani" rows="2" maxlength="200"><?= h($p['venovani']) ?></textarea></label>
           <div class="grid3">
             <label>Číslo předtištěného poukazu<input name="cislo_tisteny" value="<?= h($p['cislo_tisteny'] ?? '') ?>" placeholder="fyzický poukaz z recepce"></label>
           </div>
