@@ -453,7 +453,7 @@ fbq('init', '1184897190890415');
 fbq('track', 'PageView');
 </script>
 <!-- End Meta Pixel Code -->
-<script src="/assets/js/cookie-consent.js" defer></script>
+<script defer="" src="/assets/js/cookie-consent.js"></script>
 </head>
 <body>
 <div class="topbar">Bestellungen nehmen wir telefonisch unter <a href="tel:+420778429329">+420 778 429 329</a> oder <a href="#objednat">online</a> entgegen. Stornierungen bitte immer telefonisch vornehmen.</div>
@@ -713,10 +713,14 @@ fbq('track', 'PageView');
 <div class="v-wrap">
 <form class="v-form" id="vForm" novalidate="">
 <div class="step">
-<div class="step-h"><i>1</i>Welcher Gutschein</div>
-<div class="seg" id="motivSeg" style="display:none">
-<label><input checked="" name="motiv" type="radio" value="darkovy"/><b>Geschenkgutschein</b><span>ganzjähriges Motiv</span></label>
-<label><input name="motiv" type="radio" value="vanocni"/><b>Weihnachtsgutschein</b><span>mit Weihnachtsmotiv</span></label>
+<div class="step-h"><i>1</i>Übergabe und Aussehen des Gutscheins</div>
+<div class="seg" id="doruceniSeg">
+<label><input checked="" name="doruceni" type="radio" value="email"/><b>Online – Wir senden Ihnen den Gutschein per E-Mail zu</b><span>Zum Herunterladen und Ausdrucken · Auswahl an neuen Designs</span></label>
+<label><input name="doruceni" type="radio" value="salon"/><b>Ich werde den Gutschein im Salon abholen</b><span>vorgefertigter Geschenkgutschein</span></label>
+</div>
+<div id="motivSeg" style="display:none">
+<div class="motiv-grid" id="motivGrid"></div>
+<p class="hint" id="motivNote" style="margin:.5em 0 0"></p>
 </div>
 <div class="seg">
 <label><input checked="" name="typ" type="radio" value="hodnota"/><b>Für einen beliebigen Betrag</b><span>Der Beschenkte wählt selbst aus</span></label>
@@ -737,19 +741,19 @@ fbq('track', 'PageView');
 <div class="step">
 <div class="step-h"><i>2</i>Widmung</div>
 <div class="row2">
-<div class="field"><label for="komu">Für wen <span class="hint">(Der Name wird auf den Gutschein gedruckt)</span></label><input id="komu" maxlength="40" placeholder="Jana"/></div>
-<div class="field"><label for="od">Von wem <span class="hint">(an den Salon weitergeben)</span></label><input id="od" maxlength="40" placeholder="Petr"/></div>
+<div class="field"><label for="komu">Für wen <span class="hint">(Der Name wird auf den Gutschein gedruckt, maximal 25 Zeichen)</span></label><input id="komu" maxlength="25" placeholder="Jana"/></div>
+<div class="field"><label for="od">Von wem <span class="hint">(wird auf den Gutschein gedruckt, maximal 25 Zeichen)</span></label><input id="od" maxlength="25" placeholder="Petr"/></div>
 </div>
 <div class="field"><label for="venovani">Nachricht <span class="hint">(optional, max. 120 Zeichen, wird an den Salon weitergeleitet)</span></label><textarea id="venovani" maxlength="120" placeholder="Alles Gute und viel Ruhe!"></textarea></div>
 </div>
 <div class="step">
 <div class="step-h"><i>3</i>Ihre Daten</div>
-<div class="field"><label for="jmeno">Vorname und Nachname *</label><input autocomplete="name" id="jmeno" required=""/></div>
+<div class="field"><label for="jmeno">Vorname und Nachname *</label><input autocomplete="name" id="jmeno" maxlength="80" required=""/></div>
 <div class="row2">
 <div class="field"><label for="tel">Telefon *</label><input autocomplete="tel" id="tel" required="" type="tel"/></div>
 <div class="field"><label for="mail">E-Mail</label><input autocomplete="email" id="mail" type="email"/></div>
 </div>
-<div class="field"><label for="prevzeti">So erhalten Sie den Gutschein</label>
+<div class="field" id="prevzetiField" style="display:none"><label for="prevzeti">So erhalten Sie den Gutschein</label>
 <select id="prevzeti">
 <option value="salon">Ich hole es persönlich im Salon ab</option>
 <option value="email">Schicken Sie es mir bitte per E-Mail, damit ich es ausdrucken kann</option>
@@ -759,7 +763,7 @@ fbq('track', 'PageView');
 <select id="platba"><option value="salon">Barzahlung im Salon bei Abholung</option></select>
 <p class="hint" id="platnostInfo" style="margin:.4em 0 0">Der Gutschein ist ein halbes Jahr ab Kaufdatum gültig. Bis dahin müssen Sie einen Termin für eine Massage vereinbaren – ein Anruf genügt.</p>
 </div>
-<div class="field"><label for="pozn">Anmerkung</label><input id="pozn" placeholder="z. B. brauche ich es bis Freitag"/></div>
+<div class="field"><label for="pozn">Anmerkung</label><input id="pozn" maxlength="150" placeholder="z. B. brauche ich es bis Freitag"/></div>
 <input aria-hidden="true" autocomplete="off" id="web" name="web" style="position:absolute;left:-9999px" tabindex="-1" type="text"/>
 <label class="check"><input id="gdpr" type="checkbox"/> Ich stimme der Verarbeitung der angegebenen Daten zum Zweck der Bearbeitung meiner Gutscheinbestellung zu (<a href="../ochrana-osobnich-udaju/" target="_blank">Datenschutzerklärung</a>).</label>
 <div class="err" id="err"></div>
@@ -804,14 +808,14 @@ fbq('track', 'PageView');
 <div class="step">
 <div class="step-h"><i>2</i>Kontakt</div>
 <div class="row2">
-<div class="field"><label for="bJmeno">Vorname *</label><input autocomplete="given-name" id="bJmeno" required=""/></div>
+<div class="field"><label for="bJmeno">Vorname *</label><input autocomplete="given-name" id="bJmeno" maxlength="60" required=""/></div>
 <div class="field"><label for="bPrijmeni">Nachname *</label><input autocomplete="family-name" id="bPrijmeni" required=""/></div>
 </div>
 <div class="row2">
 <div class="field"><label for="bTel">Telefon *</label><input autocomplete="tel" id="bTel" placeholder="777 123 456" required="" type="tel"/></div>
 <div class="field"><label for="bMail">E-Mail <span class="hint">(zur Bestätigung)</span></label><input autocomplete="email" id="bMail" type="email"/></div>
 </div>
-<div class="field"><label for="bPozn">Anmerkung</label><input id="bPozn" placeholder="z. B. lieber etwas stärkerer Druck, wir kommen zu zweit"/></div>
+<div class="field"><label for="bPozn">Anmerkung</label><input id="bPozn" maxlength="150" placeholder="z. B. lieber etwas stärkerer Druck, wir kommen zu zweit"/></div>
 <div class="field field-poukaz"><label for="bPoukaz">🎁 Geschenkgutschein – Code <span class="hint">(optional, falls Sie einen Gutschein einlösen möchten; Sie können auch zwei angeben)</span></label><input autocomplete="off" id="bPoukaz" maxlength="60" placeholder="z. B. 2233 oder TM-26-ABCD; trennen Sie auch die beiden Teile durch ein Komma"/></div>
 <input aria-hidden="true" autocomplete="off" id="bWeb" style="position:absolute;left:-9999px" tabindex="-1" type="text"/>
 <label class="check"><input id="bGdpr" type="checkbox"/> Ich stimme der Verarbeitung der angegebenen Daten zum Zweck der Terminvereinbarung zu (<a href="../ochrana-osobnich-udaju/" target="_blank">Datenschutzerklärung</a>).</label>
@@ -899,7 +903,7 @@ fbq('track', 'PageView');
 <div><h4>Geöffnet</h4>Montag–Freitag 9–20 Uhr<br/>Samstag–Sonntag nur Wellness</div>
 </div>
 
-<div class="f-bottom"><span>© <span id="rok"></span> Thai-Massagen Most · Identifikationsnummer 87149931</span><span class="f-links"><a href="../ochrana-osobnich-udaju/">Datenschutz</a><a aria-label="Unternehmenskonfiguration" class="f-lock" href="../firma.html" title="Unternehmenskonfiguration"><svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><rect height="11" rx="2.5" width="16" x="4" y="10"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg></a></span></div>
+<div class="f-bottom"><span>© <span id="rok"></span> Thai-Massagen Most · Identifikationsnummer 87149931</span><span class="f-links"><a href="../ochrana-osobnich-udaju/">Datenschutz</a><a href="obchodni-podminky-provozni-rad-gdpr.pdf" target="_blank">Allgemeine Geschäftsbedingungen</a><a aria-label="Unternehmenskonfiguration" class="f-lock" href="../firma.html" title="Unternehmenskonfiguration"><svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><rect height="11" rx="2.5" width="16" x="4" y="10"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg></a></span></div>
 </div>
 </footer>
 <div class="gift-float" id="giftFloat">
@@ -921,7 +925,7 @@ fbq('track', 'PageView');
 <script src="../assets/js/stranky.js"></script>
 <script src="../assets/js/api.js"></script>
 <script src="../assets/js/voucher.js?v=20261123b"></script>
-<script src="../assets/js/main.js?v=20261123b"></script>
+<script src="../assets/js/main.js?v=20261202a"></script>
 <script src="../assets/js/skener.js?v=2"></script>
 <script src="../assets/js/moje.js"></script>
 </body>

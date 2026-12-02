@@ -11,7 +11,6 @@ window.THAI_I18N.de = {
  "Hotově v salonu při vyzvednutí": "Barzahlung im Salon bei Abholung",
  "Objednávka se odešle do salonu. Poukaz zaplatíte převodem s QR kódem, který se ukáže po odeslání – platba se s objednávkou spáruje sama.": "Die Bestellung wird an den Salon weitergeleitet. Sie bezahlen den Gutschein per Überweisung mithilfe des QR-Codes, der nach dem Absenden angezeigt wird – die Zahlung wird automatisch der Bestellung zugeordnet.",
  "Objednávka se odešle do salonu. Poukaz zaplatíte hotově při vyzvednutí v salonu.": "Die Bestellung wird an den Salon weitergeleitet. Den Gutschein bezahlen Sie bar bei Abholung im Salon.",
- "Objednávka se odešle e-mailem do salonu – nic se neplatí online.": "Die Bestellung des Gutscheins wird per E-Mail an den Salon gesendet – es erfolgt keine Online-Zahlung.",
  "Poukaz platí {mes} měs. od nákupu (při objednání dnes do {datum}). Do té doby je potřeba se objednat na masáž – stačí zavolat.": "Der Gutschein ist {mes} Monate ab Kaufdatum gültig (bei Bestellung heute bis zum {datum}). Bis dahin müssen Sie einen Termin für eine Massage vereinbaren – ein Anruf genügt.",
  "Jiná částka": "Ein anderer Betrag",
  "Vyzvednu osobně v salonu": "Ich hole es persönlich im Salon ab",

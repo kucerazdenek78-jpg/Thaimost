@@ -105,6 +105,7 @@ function api_zajem(): void
     $zid = zakaznik_najdi_nebo_zaloz($tel, $jmeno, $prijmeni, $email, 'web');
     q("UPDATE zakaznici SET gdpr_souhlas=COALESCE(gdpr_souhlas, ?) WHERE id=?", [nyni(), $zid]);
     // kód(y) dárkového poukazu, který chce zákazník uplatnit (nepovinné, může uvést i dva) – recepce to vidí předem
+    if (isset($d['poznamka']) && is_string($d['poznamka'])) $d['poznamka'] = trim(mb_substr(preg_replace('~\s+~u', ' ', $d['poznamka']), 0, 150));
     $poukaz_kod = mb_substr(trim(preg_replace('~[\x00-\x1F\x7F]+~', ' ', (string)($d['poukaz'] ?? ''))), 0, 60);
     q("INSERT INTO rezervace(zakaznik_id,varianta_id,stav,zdroj,preferovano,poznamka_zakaznik,cena,atmosfera,poukaz_kod)
        VALUES(?,?,'zadost','web',?,?,?,?,?)", [$zid, $var, $pref, $d['poznamka'] ?? '', $v['cena'], $atm, $poukaz_kod]);
@@ -217,6 +218,13 @@ function api_poukaz(): void
     if ($tel === '' || $jmeno === '') api_odpoved(['ok' => false, 'chyba' => 'Vyplňte jméno a telefon.'], 422);
     if ($hodnota < 100 || $hodnota > 50000) api_odpoved(['ok' => false, 'chyba' => 'Zkontrolujte hodnotu poukazu.'], 422);
     if (empty($d['gdpr'])) api_odpoved(['ok' => false, 'chyba' => 'Potřebujeme souhlas se zpracováním údajů.'], 422);
+
+    // délky textů (lidé jinak píšou romány, které se nikam nevejdou)
+    foreach (['komu' => 25, 'od' => 25, 'venovani' => 120, 'poznamka' => 150, 'sluzba' => 120] as $k => $max)
+        if (isset($d[$k]) && is_string($d[$k])) $d[$k] = trim(mb_substr(preg_replace('~\s+~u', ' ', $d[$k]), 0, $max));
+    $jmeno = mb_substr($jmeno, 0, 80);
+    // poukaz e-mailem se na prodejně netiskne → hotově zaplatit nejde, vždy převodem; hotově jen předtištěný s vyzvednutím
+    if (mb_stripos((string)($d['prevzeti'] ?? ''), 'e-mail') !== false) $d['platba'] = 'Převodem / QR platbou předem';
 
     $kod = poukaz_kod();
     $platnost = poukaz_platnost_od();   // platnost od nákupu (Nastavení, výchozí 6 měsíců) – do té doby se musí zákazník objednat

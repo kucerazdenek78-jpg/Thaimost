@@ -423,5 +423,13 @@
  "např. TM-26-ABCD, i dva oddělte čárkou": "e.g., TM-26-ABCD; separate the two with a comma",
  "🎁 Dárkový poukaz – kód <span class=\"hint\">(nepovinné, pokud chcete uplatnit poukaz; můžete uvést i dva)</span>": "🎁 Gift Certificate – Code <span class=\"hint\">(optional, if you want to redeem a voucher; you can enter up to two)</span>",
  "např. 2233 (číslo z poukazu), i dva oddělte čárkou": "e.g., 2233 (the number from the voucher); separate the two with a comma",
- "např. 2233 nebo TM-26-ABCD, i dva oddělte čárkou": "e.g., 2233 or TM-26-ABCD; separate the two with a comma"
+ "např. 2233 nebo TM-26-ABCD, i dva oddělte čárkou": "e.g., 2233 or TM-26-ABCD; separate the two with a comma",
+ "Obchodní podmínky": "Terms and Conditions",
+ "Online – pošleme e‑mailem": "Online – we’ll send the voucher by email",
+ "Předání a vzhled": "Delivery and appearance of the voucher",
+ "Vyzvednu na prodejně": "I’ll collect the voucher at the salon",
+ "ke stažení a tisku · výběr z nových vzhledů": "Download and print · a selection of new designs",
+ "předtištěný poukaz": "pre-printed gift voucher",
+ "Pro koho <span class=\"hint\">(jméno se vytiskne na poukaz, nejvýše 25 znaků)</span>": "For whom <span class=\"hint\">(the name will be printed on the voucher; maximum 25 characters)</span>",
+ "Od koho <span class=\"hint\">(vytiskne se na poukaz, nejvýše 25 znaků)</span>": "From whom <span class=\"hint\">(to be printed on the voucher; maximum 25 characters)</span>"
 }

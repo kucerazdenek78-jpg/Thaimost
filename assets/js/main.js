@@ -110,13 +110,13 @@
   const vzhledObr = k => ROOT + "assets/img/poukaz-vzhled/" + k + ".jpg";
   /* Platba podle převzetí: osobně v salonu = jen hotově při vyzvednutí; e-mailem = převodem s QR (když má kartotéka účet) */
   function nabidniPrevod() {
-    const sel = $("#platba"), osobne = $("#prevzeti").value === "salon", prevod = !!PL.iban && !osobne;
+    /* e-mailem = VŽDY převodem/QR (poukaz se na prodejně netiskne, hotově zaplatit nejde); hotově jen předtištěný poukaz s vyzvednutím na prodejně */
+    const sel = $("#platba"), osobne = $("#prevzeti").value === "salon", prevod = !osobne;
     const opt = prevod ? [["prevod", T("Převodem / QR platbou předem")]] : [["salon", T("Hotově v salonu při vyzvednutí")]];
     sel.innerHTML = opt.map(o => `<option value="${o[0]}">${V.esc(o[1])}</option>`).join("");
     if ($("#platbaPozn")) $("#platbaPozn").textContent = prevod
       ? T("Objednávka se odešle do salonu. Poukaz zaplatíte převodem s QR kódem, který se ukáže po odeslání – platba se s objednávkou spáruje sama.")
-      : osobne ? T("Objednávka se odešle do salonu. Poukaz zaplatíte hotově při vyzvednutí v salonu.")
-      : T("Objednávka se odešle e-mailem do salonu – nic se neplatí online.");
+      : T("Objednávka se odešle do salonu. Poukaz zaplatíte hotově při vyzvednutí v salonu.");
   }
   nabidniPrevod();
   $("#prevzeti").addEventListener("change", () => { nabidniPrevod(); if (typeof buildPicker === "function") buildPicker(); if (typeof update === "function") update(); });

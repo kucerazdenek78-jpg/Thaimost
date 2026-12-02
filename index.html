@@ -706,15 +706,15 @@ fbq('track', 'PageView');
         <div class="step">
           <div class="step-h"><i>2</i>Věnování</div>
           <div class="row2">
-            <div class="field"><label for="komu">Pro koho <span class="hint">(jméno se vytiskne na poukaz)</span></label><input id="komu" maxlength="40" placeholder="Jana"></div>
-            <div class="field"><label for="od">Od koho <span class="hint">(předáme salonu)</span></label><input id="od" maxlength="40" placeholder="Petr"></div>
+            <div class="field"><label for="komu">Pro koho <span class="hint">(jméno se vytiskne na poukaz, nejvýše 25 znaků)</span></label><input id="komu" maxlength="25" placeholder="Jana"></div>
+            <div class="field"><label for="od">Od koho <span class="hint">(vytiskne se na poukaz, nejvýše 25 znaků)</span></label><input id="od" maxlength="25" placeholder="Petr"></div>
           </div>
           <div class="field"><label for="venovani">Přání <span class="hint">(nepovinné, max. 120 znaků, předáme salonu)</span></label><textarea id="venovani" maxlength="120" placeholder="Všechno nejlepší a hodně klidu!"></textarea></div>
         </div>
 
         <div class="step">
           <div class="step-h"><i>3</i>Objednatel</div>
-          <div class="field"><label for="jmeno">Jméno a příjmení *</label><input id="jmeno" autocomplete="name" required></div>
+          <div class="field"><label for="jmeno">Jméno a příjmení *</label><input id="jmeno" autocomplete="name" maxlength="80" required></div>
           <div class="row2">
             <div class="field"><label for="tel">Telefon *</label><input id="tel" type="tel" autocomplete="tel" required></div>
             <div class="field"><label for="mail">E-mail</label><input id="mail" type="email" autocomplete="email"></div>
@@ -729,7 +729,7 @@ fbq('track', 'PageView');
             <select id="platba"><option value="salon">Hotově v salonu při vyzvednutí</option></select>
             <p class="hint" id="platnostInfo" style="margin:.4em 0 0">Poukaz platí půl roku od nákupu. Do té doby je potřeba se objednat na masáž – stačí zavolat.</p>
           </div>
-          <div class="field"><label for="pozn">Poznámka</label><input id="pozn" placeholder="např. potřebuji do pátku"></div>
+          <div class="field"><label for="pozn">Poznámka</label><input id="pozn" maxlength="150" placeholder="např. potřebuji do pátku"></div>
           <input type="text" id="web" name="web" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
           <label class="check"><input type="checkbox" id="gdpr"> Souhlasím se zpracováním uvedených údajů za účelem vyřízení objednávky poukazu (<a href="ochrana-osobnich-udaju/" target="_blank">zásady</a>).</label>
           <div class="err" id="err"></div>
@@ -776,14 +776,14 @@ fbq('track', 'PageView');
         <div class="step">
           <div class="step-h"><i>2</i>Kontakt</div>
           <div class="row2">
-            <div class="field"><label for="bJmeno">Jméno *</label><input id="bJmeno" autocomplete="given-name" required></div>
+            <div class="field"><label for="bJmeno">Jméno *</label><input id="bJmeno" autocomplete="given-name" maxlength="60" required></div>
             <div class="field"><label for="bPrijmeni">Příjmení *</label><input id="bPrijmeni" autocomplete="family-name" required></div>
           </div>
           <div class="row2">
             <div class="field"><label for="bTel">Telefon *</label><input id="bTel" type="tel" autocomplete="tel" required placeholder="777 123 456"></div>
             <div class="field"><label for="bMail">E-mail <span class="hint">(pro potvrzení)</span></label><input id="bMail" type="email" autocomplete="email"></div>
           </div>
-          <div class="field"><label for="bPozn">Poznámka</label><input id="bPozn" placeholder="např. raději silnější tlak, přijdeme dva"></div>
+          <div class="field"><label for="bPozn">Poznámka</label><input id="bPozn" maxlength="150" placeholder="např. raději silnější tlak, přijdeme dva"></div>
           <div class="field field-poukaz"><label for="bPoukaz">🎁 Dárkový poukaz – kód <span class="hint">(nepovinné, pokud chcete uplatnit poukaz; můžete uvést i dva)</span></label><input id="bPoukaz" autocomplete="off" maxlength="60" placeholder="např. 2233 nebo TM-26-ABCD, i dva oddělte čárkou"></div>
           <input type="text" id="bWeb" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
           <label class="check"><input type="checkbox" id="bGdpr"> Souhlasím se zpracováním uvedených údajů za účelem domluvení termínu (<a href="ochrana-osobnich-udaju/" target="_blank">zásady</a>).</label>
@@ -900,7 +900,7 @@ fbq('track', 'PageView');
 <script src="assets/js/stranky.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/voucher.js?v=20261123b"></script>
-<script src="assets/js/main.js?v=20261123b"></script>
+<script src="assets/js/main.js?v=20261202a"></script>
 <script src="assets/js/skener.js?v=2"></script>
 <script src="assets/js/moje.js"></script>
 </body>
