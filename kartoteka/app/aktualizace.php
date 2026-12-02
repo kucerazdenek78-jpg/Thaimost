@@ -8,8 +8,23 @@
 
 const AKTUALIZACE_REPO = 'kucerazdenek78-jpg/Thaimost';
 
+/** Výpis webových poukazů „e-mailem, ale s platbou hotově" (chyba formuláře do 2. 12. 2026) pro dořešení:
+ *  spouští se souborem data/vypis-poukazy.req (vloží jen ten, kdo má přístup k NAS), výsledek je v data/vypis-poukazy.json. */
+function vypis_poukazu_spust(): void
+{
+    $dir = dirname(cfg()['db_path']);
+    $f = "$dir/vypis-poukazy.req";
+    if (!is_file($f)) return;
+    @unlink($f);
+    try {
+        $r = q("SELECT * FROM poukazy WHERE zdroj='web' AND prevzeti LIKE '%e-mail%' AND platba NOT LIKE '%převod%' ORDER BY vytvoreno")->fetchAll(PDO::FETCH_ASSOC);
+        @file_put_contents("$dir/vypis-poukazy.json", json_encode(['cas' => date('Y-m-d H:i:s'), 'poukazy' => $r], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    } catch (Throwable $e) { @file_put_contents("$dir/vypis-poukazy.json", json_encode(['chyba' => $e->getMessage()])); }
+}
+
 function aktualizace_spust(): void
 {
+    try { vypis_poukazu_spust(); } catch (Throwable $e) {}
     // zadání může ležet v data/ (File Station) nebo v nasazeni-tmp/ (složka přístupná přes MCP připojení k NASu)
     $dir = dirname(cfg()['db_path']);
     $f = "$dir/aktualizace.json";
