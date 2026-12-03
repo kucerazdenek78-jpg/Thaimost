@@ -74,6 +74,7 @@ function stranka_prodejna(): void
             $p = q1('SELECT * FROM poukazy WHERE id=?', [$id]);
             if ($p && in_array($p['stav'], ['zaplaceno', 'vydano'], true)) {
                 q("UPDATE poukazy SET stav='uplatneno', zustatek=0 WHERE id=?", [$id]);
+                poukaz_email_uplatneno($p);
                 flash('Poukaz ' . $p['kod'] . ' označen jako uplatněný.');
             } elseif ($p) {
                 flash('Poukaz ' . $p['kod'] . ' nelze uplatnit (stav: ' . (STAVY_POUKAZU[$p['stav']] ?? $p['stav']) . ').', 'chyba');

@@ -171,6 +171,7 @@ function stranka_poukaz(array $u): void
             if (in_array($_POST['stav'], ['zaplaceno', 'vydano'], true) && poukaz_razitko($id) && empty($p['razitko_zak_id'])) flash('Kupující dostal razítko na věrnostní kartičku za nákup poukazu.');
             zapis_log('poukaz_stav', "$p[kod] $_POST[stav]");
             flash('Stav změněn.');
+            if ($_POST['stav'] === 'uplatneno' && poukaz_email_uplatneno($p)) flash('Kupujícímu odešel děkovný e-mail o uplatnění na ' . $p['objednal_email'] . '.');
             // zrušení: zákazník dostane e-mail (u nezaplacené objednávky s výzvou, ať neplatí)
             if ($_POST['stav'] === 'zruseno' && $p['stav'] !== 'zruseno') {
                 if (trim((string)$p['objednal_email']) === '') flash('Zákazník nemá uvedený e-mail – o zrušení mu dejte vědět telefonicky.', 'err');
@@ -207,6 +208,7 @@ function stranka_poukaz(array $u): void
                 $nz = $p['zustatek'] - $c;
                 q('UPDATE poukazy SET zustatek=?, stav=? WHERE id=?', [$nz, $nz > 0 ? 'vydano' : 'uplatneno', $id]);
                 flash('Čerpání zapsáno.');
+                if ($nz === 0 && poukaz_email_uplatneno($p)) flash('Poukaz je vyčerpaný – kupujícímu odešel děkovný e-mail na ' . $p['objednal_email'] . '.');
             } else flash('Neplatná částka.', 'err');
         }
         presmeruj("/?r=poukaz&id=$id");
@@ -338,6 +340,7 @@ function uplatni_poukaz(array $r, string $kod, int $castka): ?string
     q('UPDATE poukazy SET zustatek=?, stav=?, zakaznik_id=COALESCE(zakaznik_id, ?) WHERE id=?', [$nz, $nz > 0 ? 'vydano' : 'uplatneno', $r['zakaznik_id'], $p['id']]);
     q("UPDATE rezervace SET poukaz_id=?, platba='poukaz', zmeneno=?, zmenil=? WHERE id=?", [$p['id'], nyni(), kdo(), $r['id']]);
     zapis_log('poukaz_uplatneni', "$kod −$castka na #$r[id]");
+    if ($nz === 0) poukaz_email_uplatneno($p);
     return null;
 }
 
