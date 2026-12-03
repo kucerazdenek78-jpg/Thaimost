@@ -194,6 +194,9 @@ header.nav{position:sticky;top:0;z-index:50;background:rgba(248,242,233,.88);bac
 .done .sum{background:var(--cream);border-radius:14px;padding:16px 18px;font-size:.9rem;margin:16px 0;white-space:pre-line}
 .done .qrpay{display:flex;gap:20px;align-items:center;margin:18px 0;padding:18px;border:1px dashed var(--gold);border-radius:14px}
 .done .qrpay svg{width:140px;height:140px}
+.done .qrakce{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.done .qrakce .hint{flex-basis:100%}
+.done .qrakce[hidden],.done .qrakce [hidden]{display:none}
 .done .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 
 /* poukaz – vizuál: originální návrh salonu + vyplněná políčka (viz assets/js/voucher.js) */

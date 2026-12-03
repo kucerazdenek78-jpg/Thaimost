@@ -431,5 +431,8 @@
  "ke stažení a tisku · výběr z nových vzhledů": "Zum Herunterladen und Ausdrucken · Auswahl an neuen Designs",
  "předtištěný poukaz": "vorgefertigter Geschenkgutschein",
  "Pro koho <span class=\"hint\">(jméno se vytiskne na poukaz, nejvýše 25 znaků)</span>": "Für wen <span class=\"hint\">(Der Name wird auf den Gutschein gedruckt, maximal 25 Zeichen)</span>",
- "Od koho <span class=\"hint\">(vytiskne se na poukaz, nejvýše 25 znaků)</span>": "Von wem <span class=\"hint\">(wird auf den Gutschein gedruckt, maximal 25 Zeichen)</span>"
+ "Od koho <span class=\"hint\">(vytiskne se na poukaz, nejvýše 25 znaků)</span>": "Von wem <span class=\"hint\">(wird auf den Gutschein gedruckt, maximal 25 Zeichen)</span>",
+ "Zaplatit v bankovní aplikaci": "In der Banking-App bezahlen",
+ "Uložit QR kód": "QR-Code speichern",
+ "Klepněte a vyberte aplikaci své banky. Pokud ji telefon nenabídne, uložte QR kód a v aplikaci banky ho načtěte z galerie.": "Tippen Sie und wählen Sie die App Ihrer Bank aus. Falls das Smartphone die App nicht vorschlägt, speichern Sie den QR-Code und scannen Sie ihn in der Bank-App aus der Galerie ein."
 }

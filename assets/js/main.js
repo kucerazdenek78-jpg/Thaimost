@@ -360,7 +360,37 @@
     const qrBlok = (r) => {
       if (platba !== "prevod" || !r || !r.iban || !r.vs) return "";
       const svg = V.qrSvg(V.spd({ iban: r.iban, castka: r.castka || cena(), vs: r.vs, zprava: "Poukaz " + r.vs }), 140);
-      return `<div class="qrpay">${svg}<div><b>${V.esc(T("QR platba"))}</b><br>${V.esc(T("Částka"))}: ${V.kc(r.castka || cena())}<br>${V.esc(T("Účet"))}: ${V.esc(r.ucet || r.iban)}<br>${V.esc(T("VS"))}: ${V.esc(r.vs)} <span class="hint">(${V.esc(T("číslo poukazu"))})</span><br><span class="hint">${V.esc(T("Naskenujte v aplikaci banky."))}</span><br><span class="hint">${V.esc(parovaniText())}</span></div></div>`;
+      return `<div class="qrpay">${svg}<div><b>${V.esc(T("QR platba"))}</b><br>${V.esc(T("Částka"))}: ${V.kc(r.castka || cena())}<br>${V.esc(T("Účet"))}: ${V.esc(r.ucet || r.iban)}<br>${V.esc(T("VS"))}: ${V.esc(r.vs)} <span class="hint">(${V.esc(T("číslo poukazu"))})</span><br><span class="hint">${V.esc(T("Naskenujte v aplikaci banky."))}</span><br><span class="hint">${V.esc(parovaniText())}</span>
+        <div class="qrakce" hidden><button class="btn btn-dark" type="button" id="qrSdilet" hidden>${V.esc(T("Zaplatit v bankovní aplikaci"))}</button><button class="btn btn-ghost" type="button" id="qrUlozit">${V.esc(T("Uložit QR kód"))}</button>
+        <span class="hint" id="qrNapoveda" hidden>${V.esc(T("Klepněte a vyberte aplikaci své banky. Pokud ji telefon nenabídne, uložte QR kód a v aplikaci banky ho načtěte z galerie."))}</span></div></div></div>`;
+    };
+    /* QR platba na mobilu: klepnutím na QR / tlačítko se obrázek kódu pošle přes sdílení do bankovní aplikace
+       (jednotný odkaz „otevři banku s platbou“ v ČR neexistuje); jinak se dá QR uložit a v bance načíst z galerie.
+       PNG se připraví předem, aby sdílení proběhlo hned při klepnutí. */
+    const qrAkce = (vsCislo) => {
+      const box = done.querySelector(".qrpay"), svg = box && box.querySelector("svg"), akce = box && box.querySelector(".qrakce");
+      if (!svg || !akce) return;
+      const jmeno = "QR-platba-ThaiMost-" + vsCislo + ".png";
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas"); c.width = c.height = 720;
+        const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 720, 720); x.drawImage(img, 40, 40, 640, 640);
+        c.toBlob(blob => {
+          if (!blob) return;
+          const soubor = new File([blob], jmeno, { type: "image/png" });
+          const ulozit = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = jmeno; document.body.appendChild(a); a.click(); a.remove(); };
+          const umiSdilet = !!(navigator.canShare && navigator.canShare({ files: [soubor] }));
+          const sdilet = () => navigator.share({ files: [soubor], title: T("QR platba") }).catch(() => {});
+          akce.hidden = false;
+          $("#qrUlozit").onclick = ulozit;
+          if (umiSdilet) {
+            $("#qrSdilet").hidden = false; $("#qrNapoveda").hidden = false;
+            $("#qrSdilet").onclick = sdilet;
+            svg.style.cursor = "pointer"; svg.onclick = sdilet;
+          }
+        }, "image/png");
+      };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
     };
     const platnostBlok = (r) => r && r.platnost_txt
       ? `<p class="hint">${V.esc(T("Poukaz platí do {datum}. Do té doby je potřeba se objednat na masáž – stačí zavolat na 778 429 329.", { datum: r.platnost_txt }))}</p>` : "";
@@ -396,6 +426,7 @@
         ${qr}
         <div class="sum">${V.esc(textZak)}</div>
         <div class="btns"><a class="btn btn-gold" href="tel:+420778429329">${V.esc(T("Zavolat"))}</a></div>`;
+      if (qr) { try { qrAkce(vs); } catch (e) {} }
     }).catch(() => {
       done.innerHTML = `<span class="eyebrow">${V.esc(T("Hotovo"))}</span><h3>${V.esc(T("Objednávka č. {vs}", { vs }))}</h3>
         <p>${T("Objednávku se nepodařilo odeslat automaticky. Otevřeli jsme vám e-mail s objednávkou – stačí ho <b>odeslat</b>. Pokud se neotevřel, použijte tlačítko níže nebo objednávku zkopírujte, případně zavolejte.")}</p>
