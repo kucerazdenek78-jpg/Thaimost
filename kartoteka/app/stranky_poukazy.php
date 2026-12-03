@@ -5,7 +5,7 @@ function stranka_poukazy(array $u): void
 {
     $f = $_GET['f'] ?? 'aktivni';
     $kde = ['aktivni' => "stav IN ('objednano','zaplaceno','vydano')", 'objednano' => "stav='objednano'", 'vse' => '1=1',
-            'uplatnene' => "stav IN ('uplatneno','propadle','zruseno')",
+            'uplatnene' => "stav IN ('uplatneno','propadle')", 'zrusene' => "stav='zruseno'",
             // poukazy k vyzvednutí na prodejně (ne e-mailem) bez vyplněného 4místného čísla – z recepce i z webu
             'bezcisla' => "stav IN ('objednano','zaplaceno','vydano') AND TRIM(COALESCE(cislo_tisteny,''))='' AND COALESCE(prevzeti,'') NOT LIKE '%mail%'"][$f] ?? "stav IN ('objednano','zaplaceno','vydano')";
     $hl = trim($_GET['q'] ?? '');
@@ -32,7 +32,7 @@ function stranka_poukazy(array $u): void
       <a class="btn primary" href="/?r=poukaz_novy">+ Vystavit poukaz</a>
     </div>
     <?php if ($nPlateb = platby_ke_sparovani()): ?><p class="flash warn">💳 <?= $nPlateb ?> platb<?= $nPlateb === 1 ? 'a čeká' : ($nPlateb < 5 ? 'y čekají' : ' čeká') ?> na spárování s poukazem – <a href="/?r=nastaveni&amp;sekce=platby">otevřít Platby</a></p><?php endif ?>
-    <p class="muted small"><?php foreach (['aktivni' => 'aktivní', 'objednano' => 'čekají na platbu', 'uplatnene' => 'uplatněné / propadlé', 'bezcisla' => '🏠 k doplnění čísla', 'vse' => 'vše'] as $k => $t): ?>
+    <p class="muted small"><?php foreach (['aktivni' => 'aktivní', 'objednano' => 'čekají na platbu', 'uplatnene' => '📦 archiv: uplatněné / propadlé', 'zrusene' => '🚫 archiv: zrušené', 'bezcisla' => '🏠 k doplnění čísla', 'vse' => 'vše'] as $k => $t): ?>
       <a href="/?r=poukazy&f=<?= $k ?>"<?= $f === $k ? ' class="on"' : '' ?>><?= $t ?></a> · <?php endforeach ?></p>
     <?php if ($f === 'bezcisla'): ?><p class="muted small">Poukazy k vyzvednutí na prodejně (<?= count($rows) ?>) – z recepce i z webu – které ještě nemají vyplněné 4místné číslo předtištěného poukazu (🏠). Klikni na poukaz a číslo doplň, nebo vytiskni seznam a doplň ručně do sloupce vpravo.</p><?php endif ?>
     <table class="tbl">
