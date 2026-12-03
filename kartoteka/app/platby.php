@@ -178,6 +178,22 @@ function platby_navrh(int $id): void
     if (!$p || $p['stav'] !== 'nova' || $p['castka_hal'] === null) return;
     $kand = $p['vs'] !== '' ? q("SELECT * FROM poukazy WHERE stav='objednano' AND vs=?", [$p['vs']])->fetchAll() : [];
     $typ = ''; $pk = null;
+    // VS patří zrušenému poukazu: nic nenavrhovat (ani podle částky – mohl by to být cizí poukaz) a dát vědět salonu e-mailem
+    $zr = (!$kand && $p['vs'] !== '') ? q1("SELECT * FROM poukazy WHERE stav='zruseno' AND vs=? ORDER BY id DESC", [$p['vs']]) : null;
+    if ($zr) {
+        q('UPDATE platby SET navrh_poukaz_id=NULL, navrh_typ=? WHERE id=?', ['', $id]);
+        try {
+            $kc = number_format($p['castka_hal'] / 100, 2, ',', ' ') . ' Kč';
+            $txt = "Na účet přišla platba $kc s variabilním symbolem $p[vs], ale poukaz s tímto číslem objednávky je ZRUŠENÝ.\n\n"
+                . "Zrušený poukaz: $zr[kod] – " . (trim((string)$zr['sluzba_text']) !== '' ? $zr['sluzba_text'] : kc((int)$zr['hodnota'])) . "\n"
+                . "Objednal: $zr[objednal_jmeno], tel. $zr[objednal_tel], $zr[objednal_email]\n"
+                . 'Platba přijata: ' . date('j. n. Y H:i', strtotime((string)$p['prijato'])) . (trim((string)$p['protistrana']) !== '' ? ", od: $p[protistrana]" : '') . "\n\n"
+                . "Kartotéka ji s ničím nespárovala. Buď ji spárujte s novou objednávkou zákazníka, nebo peníze vraťte:\n"
+                . rtrim(cfg()['url'], '/') . "/?r=nastaveni&sekce=platby\n";
+            foreach (posta_upozorneni() as $adr) posli_email($adr, "Platba $kc na ZRUŠENÝ poukaz (VS $p[vs])", $txt, null, 'interni');
+        } catch (Throwable $e) { error_log('platba na zrušený poukaz: ' . $e->getMessage()); }
+        return;
+    }
     if (count($kand) === 1) { $pk = $kand[0]; $typ = ((int)$pk['hodnota'] * 100 === (int)$p['castka_hal']) ? 'presny' : 'castka'; }
     elseif (!$kand && (int)$p['castka_hal'] % 100 === 0) {        // bez VS: jen celé koruny, stejná částka, poukaz objednaný nejvýš 45 dní před platbou
         $kand = q("SELECT * FROM poukazy WHERE stav='objednano' AND hodnota=? AND vytvoreno >= ?", [intdiv((int)$p['castka_hal'], 100), date('Y-m-d H:i:s', strtotime($p['prijato'] . ' -45 days'))])->fetchAll();
