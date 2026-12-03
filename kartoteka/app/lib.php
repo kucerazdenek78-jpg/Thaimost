@@ -405,6 +405,21 @@ function poukaz_email_objednavka(int $pid): void
     posli_email($p['objednal_email'], "Thai Most – objednávka dárkového poukazu č. $cislo", implode("\n", $r) . "\n");
 }
 
+/** Zrušení poukazu v kartotéce: zákazník dostane e-mail, že je objednávka zrušená. U nezaplacené objednávky i s výzvou, ať neplatí.
+ *  $predtim = stav před zrušením. Vrací true, když se e-mail odeslal. */
+function poukaz_email_zruseno(int $pid, string $predtim): bool
+{
+    $p = q1('SELECT * FROM poukazy WHERE id=?', [$pid]);
+    if (!$p || !filter_var($p['objednal_email'], FILTER_VALIDATE_EMAIL)) return false;
+    $popis = trim((string)$p['sluzba_text']) !== '' ? $p['sluzba_text'] . ' (' . kc((int)$p['hodnota']) . ')' : 'na částku ' . kc((int)$p['hodnota']);
+    $cislo = poukaz_cislo_obj($p);
+    $r = ['Dobrý den,', '', "objednávku dárkového poukazu č. $cislo – $popis – jsme zrušili."];
+    if ($predtim === 'objednano') array_push($r, '', 'Nic prosím neplaťte. Pokud jste platbu už odeslali, dejte nám vědět a domluvíme se na dalším postupu.');
+    else array_push($r, '', 'V případě dotazů nám prosím zavolejte nebo napište.');
+    array_push($r, '', 'Děkujeme za pochopení.', 'Thajské masáže Most', 'SNP 2654/26, 434 01 Most', '+420 778 429 329 · salon@thaimost.cz', 'www.thaimost.cz');
+    return posli_email($p['objednal_email'], "Thai Most – zrušení objednávky dárkového poukazu č. $cislo", implode("\n", $r) . "\n") > 0;
+}
+
 /**
  * Po spárování platby převodem: poukaz se aktivuje (stav „vydáno“) a když ho zákazník chtěl e-mailem, rovnou se mu pošle.
  * Vrací text do poznámky / logu.

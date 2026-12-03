@@ -171,6 +171,12 @@ function stranka_poukaz(array $u): void
             if (in_array($_POST['stav'], ['zaplaceno', 'vydano'], true) && poukaz_razitko($id) && empty($p['razitko_zak_id'])) flash('Kupující dostal razítko na věrnostní kartičku za nákup poukazu.');
             zapis_log('poukaz_stav', "$p[kod] $_POST[stav]");
             flash('Stav změněn.');
+            // zrušení: zákazník dostane e-mail (u nezaplacené objednávky s výzvou, ať neplatí)
+            if ($_POST['stav'] === 'zruseno' && $p['stav'] !== 'zruseno') {
+                if (trim((string)$p['objednal_email']) === '') flash('Zákazník nemá uvedený e-mail – o zrušení mu dejte vědět telefonicky.', 'err');
+                elseif (poukaz_email_zruseno($id, (string)$p['stav'])) flash('Zákazníkovi odešel e-mail o zrušení na ' . $p['objednal_email'] . '.');
+                else flash('E-mail o zrušení se nepodařilo odeslat – dejte zákazníkovi vědět sami.', 'err');
+            }
         } elseif ($akce === 'vydat_recepce') {
             // osobní vyzvednutí na recepci: zapsání čísla předtištěného poukazu = zaplaceno hotově + aktivní (vydáno)
             $cislo = trim($_POST['cislo_tisteny'] ?? '');
@@ -298,7 +304,7 @@ function stranka_poukaz(array $u): void
           <form method="post" class="stav-btns">
             <?= csrf_pole() ?><input type="hidden" name="akce" value="stav">
             <?php foreach (['zaplaceno', 'vydano', 'uplatneno', 'zruseno'] as $s): if ($s === $p['stav'] || ($s === 'uplatneno' && in_array($p['stav'], ['zaplaceno', 'vydano'], true))) continue; ?>
-              <button name="stav" value="<?= $s ?>" class="btn<?= $s === 'zruseno' ? ' danger' : '' ?>"><?= h(STAVY_POUKAZU[$s]) ?></button>
+              <button name="stav" value="<?= $s ?>" class="btn<?= $s === 'zruseno' ? ' danger' : '' ?>"<?php if ($s === 'zruseno'): ?> data-confirm="Zrušit poukaz <?= h($p['kod']) ?>?<?= trim((string)$p['objednal_email']) !== '' ? ' Zákazníkovi odejde e-mail o zrušení na ' . h($p['objednal_email']) . '.' : '' ?>"<?php endif ?>><?= h(STAVY_POUKAZU[$s]) ?></button>
             <?php endforeach ?>
           </form>
           <?php if ($p['zustatek'] > 0 && in_array($p['stav'], ['zaplaceno', 'vydano'])): ?>
