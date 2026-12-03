@@ -12,7 +12,14 @@ function stranka_poukazy(array $u): void
     // přesný kód (opsaný z vytištěného poukazu) → rovnou karta poukazu
     if ($hl !== '' && ($nal = poukaz_podle_kodu($hl))) presmeruj("/?r=poukaz&id=$nal[id]");
     $p = [];
-    if ($hl !== '') { $kde .= ' AND (kod LIKE ? OR cislo_tisteny LIKE ? OR objednal_jmeno LIKE ? OR pro_koho LIKE ? OR objednal_tel LIKE ?)'; $p = ["%$hl%", "%$hl%", "%$hl%", "%$hl%", '%' . preg_replace('~\D~', '', $hl) . '%']; }
+    if ($hl !== '') {
+        // hledání prohledává všechny stavy (i zrušené/uplatněné); číslo objednávky z e-mailu (= variabilní symbol) se hledá přesně
+        $kde = '(kod LIKE ? OR cislo_tisteny LIKE ? OR objednal_jmeno LIKE ? OR pro_koho LIKE ? OR objednal_email LIKE ?' . (preg_replace('~\D~', '', $hl) !== '' ? ' OR objednal_tel LIKE ?' : '') . ')';
+        $p = ["%$hl%", "%$hl%", "%$hl%", "%$hl%", "%$hl%"];
+        if (preg_replace('~\D~', '', $hl) !== '') $p[] = '%' . preg_replace('~\D~', '', $hl) . '%';
+        $cisloObj = ltrim(preg_replace('~^(č\.?|c\.?|#)\s*~iu', '', $hl), '0');
+        if ($cisloObj !== '' && ctype_digit($cisloObj)) { $kde = "($kde OR id=? OR vs=?)"; $p[] = (int)$cisloObj; $p[] = $cisloObj; }
+    }
     $rows = q("SELECT * FROM poukazy WHERE $kde ORDER BY vytvoreno DESC LIMIT 300", $p)->fetchAll();
     // propadlé označit
     q("UPDATE poukazy SET stav='propadle' WHERE stav IN ('zaplaceno','vydano') AND platnost_do IS NOT NULL AND platnost_do < ?", [date('Y-m-d')]);
@@ -20,7 +27,7 @@ function stranka_poukazy(array $u): void
     hlavicka('Poukazy', 'poukazy'); ?>
     <div class="cal-nav">
       <h1>Dárkové poukazy</h1>
-      <form class="grow"><input type="hidden" name="r" value="poukazy"><input type="hidden" name="f" value="<?= h($f) ?>"><input name="q" value="<?= h($hl) ?>" placeholder="kód, číslo poukazu, jméno, telefon" autocapitalize="characters"></form>
+      <form class="grow"><input type="hidden" name="r" value="poukazy"><input type="hidden" name="f" value="<?= h($f) ?>"><input name="q" value="<?= h($hl) ?>" placeholder="číslo objednávky, kód, jméno, telefon, e-mail" autocapitalize="characters"></form>
       <button type="button" class="btn" onclick="document.body.classList.add('tisk-seznam');print();document.body.classList.remove('tisk-seznam')">🖨 Vytisknout seznam</button>
       <a class="btn primary" href="/?r=poukaz_novy">+ Vystavit poukaz</a>
     </div>
@@ -32,7 +39,7 @@ function stranka_poukazy(array $u): void
       <tr><th>Kód</th><th>Stav</th><th>Hodnota</th><th>Zůstatek</th><th>Pro</th><th>Objednal</th><th>Platnost</th><th>Vytvořeno</th><?php if ($f === 'bezcisla'): ?><th>Doplnit číslo</th><?php endif ?></tr>
       <?php foreach ($rows as $pk): ?>
         <tr onclick="location='/?r=poukaz&id=<?= $pk['id'] ?>'">
-          <td><a href="/?r=poukaz&id=<?= $pk['id'] ?>"><?= h($pk['kod']) ?></a><?= ($pk['motiv'] ?? '') === 'vanocni' ? ' 🎄' : '' ?><?php if (trim((string)($pk['cislo_tisteny'] ?? '')) !== ''): ?><br><span class="muted small">🏠 č. <?= h($pk['cislo_tisteny']) ?></span><?php endif ?></td>
+          <td><a href="/?r=poukaz&id=<?= $pk['id'] ?>"><?= h($pk['kod']) ?></a><?= ($pk['motiv'] ?? '') === 'vanocni' ? ' 🎄' : '' ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><b class="small">obj. č. <?= h(poukaz_cislo_obj($pk)) ?></b><?php endif ?><?php if (trim((string)($pk['cislo_tisteny'] ?? '')) !== ''): ?><br><span class="muted small">🏠 č. <?= h($pk['cislo_tisteny']) ?></span><?php endif ?></td>
           <td><span class="stav p-<?= h($pk['stav']) ?>"><?= h(STAVY_POUKAZU[$pk['stav']]) ?></span></td>
           <td><?= h($pk['sluzba_text'] ?: kc($pk['hodnota'])) ?></td>
           <td><?= kc($pk['zustatek']) ?></td>
@@ -202,7 +209,7 @@ function stranka_poukaz(array $u): void
     $zak = $p['zakaznik_id'] ? q1('SELECT * FROM zakaznici WHERE id=?', [$p['zakaznik_id']]) : null;
 
     hlavicka('Poukaz ' . $p['kod'], 'poukazy'); ?>
-    <h1>Poukaz <?= h($p['kod']) ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
+    <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
     <div class="cols">
       <div>
         <section class="card">

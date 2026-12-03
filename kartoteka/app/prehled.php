@@ -83,7 +83,7 @@ function stranka_web(array $u): void
             <b><?= h(trim($p['objednal_jmeno']) ?: 'bez jména') ?></b>
             <?php if (trim((string)$p['objednal_tel']) !== ''): ?> · <a href="tel:<?= h($p['objednal_tel']) ?>"><?= h(telefon_cz($p['objednal_tel'])) ?></a><?php endif ?>
             · <b><?= number_format((int)$p['hodnota'], 0, ',', ' ') ?> Kč</b>
-            <span class="muted small">(<?= h($p['kod']) ?>)</span><br>
+            <b>· obj. č. <?= h(poukaz_cislo_obj($p)) ?></b> <span class="muted small">(<?= h($p['kod']) ?>)</span><br>
             <?= $stav ?><?php if (trim((string)$p['pro_koho']) !== ''): ?> · pro <?= h($p['pro_koho']) ?><?php endif ?>
             <span class="muted small">· objednáno <?= h(datum_cz(substr($p['vytvoreno'], 0, 10), false)) ?></span>
           </div>

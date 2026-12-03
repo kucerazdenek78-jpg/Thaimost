@@ -372,6 +372,12 @@ function sluzba_foto_smaz(string $kod): void
 function poukaz_chce_email(array $p): bool { return mb_stripos((string)$p['prevzeti'], 'e-mail') !== false; }
 function poukaz_platba_prevodem(array $p): bool { return mb_stripos((string)$p['platba'], 'převod') !== false; }
 
+/** Číslo objednávky poukazu, jak ho zná zákazník z e-mailu (= variabilní symbol platby). */
+function poukaz_cislo_obj(array $p): string
+{
+    return trim((string)($p['vs'] ?? '')) !== '' ? (string)$p['vs'] : (string)$p['id'];
+}
+
 /**
  * Potvrzení objednávky poukazu z webu zákazníkovi (bez poukazu – ten platí až po zaplacení):
  *  - převodem: údaje k platbě, poukaz přijde e-mailem do dvou hodin od připsání platby;
