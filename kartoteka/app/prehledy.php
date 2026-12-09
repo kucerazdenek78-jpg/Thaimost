@@ -1,6 +1,6 @@
 <?php
 // Správa → Přehledy: měsíční čísla salonu (poukazy, žádosti z webu, návštěvy, noví zákazníci) s grafy.
-// Jen čtení z kartotéky, nic se nezapisuje. Vzorová data (zdroj = 'vzor') se nepočítají. Jen pro admina (jsou tu tržby).
+// Jen čtení z kartotéky, nic se nezapisuje. Vzorová data (zdroj = 'vzor') se nepočítají. Pro admina a hlavního pracovníka.
 
 /** Klíče měsíců „YYYY-MM“ za posledních $n měsíců včetně aktuálního, od nejstaršího. */
 function prehledy_mesice(int $n): array
@@ -75,7 +75,7 @@ function prehledy_dlazdice(string $nazev, $ted, $minule, string $jednotka = '', 
 
 function stranka_prehledy(array $u): void
 {
-    vyzaduj_admina();
+    vyzaduj_tym();   // admin nebo hlavní pracovník
     $n = (int)($_GET['m'] ?? 12);
     if (!in_array($n, [6, 12, 24], true)) $n = 12;
     $mesice = prehledy_mesice($n);
@@ -89,6 +89,8 @@ function stranka_prehledy(array $u): void
             SUM(CASE WHEN stav IN ('zaplaceno','vydano','uplatneno','propadle') AND zdroj='web' THEN hodnota ELSE 0 END) AS kc_web,
             SUM(CASE WHEN stav='objednano' THEN 1 ELSE 0 END) AS ceka_ks,
             SUM(CASE WHEN stav='objednano' THEN hodnota ELSE 0 END) AS ceka_kc,
+            SUM(CASE WHEN stav='objednano' AND platba LIKE '%převod%' THEN 1 ELSE 0 END) AS ceka_prevod_ks,
+            SUM(CASE WHEN stav='objednano' AND platba LIKE '%převod%' THEN hodnota ELSE 0 END) AS ceka_prevod_kc,
             SUM(CASE WHEN stav='zruseno' THEN 1 ELSE 0 END) AS zruseno_ks
         FROM poukazy WHERE zdroj<>'vzor' AND vytvoreno >= ? GROUP BY m", [$od]);
     // Uplatněné poukazy (čerpání) podle měsíce, kdy se čerpalo
@@ -134,16 +136,19 @@ function stranka_prehledy(array $u): void
 
     <div class="ph-dlazdice">
       <?= prehledy_dlazdice('Prodané poukazy – ' . prehledy_mesic_txt($ted), $v($pk, $ted, 'kc'), $v($pk, $min, 'kc'), 'Kč', (int)$v($pk, $ted, 'ks') . ' ks, z toho z webu ' . (int)$v($pk, $ted, 'ks_web') . ' ks') ?>
+      <?= prehledy_dlazdice('Nezaplacené poukazy – ' . prehledy_mesic_txt($ted), $v($pk, $ted, 'ceka_kc'), $v($pk, $min, 'ceka_kc'), 'Kč', (int)$v($pk, $ted, 'ceka_ks') . ' ks: hotově v salonu ' . (int)($v($pk, $ted, 'ceka_ks') - $v($pk, $ted, 'ceka_prevod_ks')) . ' ks, převodem ' . (int)$v($pk, $ted, 'ceka_prevod_ks') . ' ks') ?>
       <?= prehledy_dlazdice('Žádosti o masáž z webu', $v($web, $ted, 'ks'), $v($web, $min, 'ks'), '', 'v hodnotě ' . kc((int)$v($web, $ted, 'kc'))) ?>
       <?= prehledy_dlazdice('Proběhlé masáže v kartotéce', $v($nav, $ted, 'ks'), $v($nav, $min, 'ks'), '', (int)$v($nav, $ted, 'lidi') . ' různých zákazníků') ?>
       <?= prehledy_dlazdice('Noví zákazníci', $v($novi, $ted, 'ks'), $v($novi, $min, 'ks')) ?>
     </div>
 
     <section class="card">
-      <h2>🎁 Prodané poukazy (Kč)</h2>
-      <?php $webKc = $sl($pk, 'kc_web'); $recKc = []; foreach ($pk as $m => $r) $recKc[$m] = (float)$r['kc'] - (float)$r['kc_web']; ?>
-      <?= prehledy_graf($mesice, [['nazev' => 'z webu', 'barva' => '#b07a3a', 'data' => $webKc], ['nazev' => 'na recepci', 'barva' => '#6b4a2b', 'data' => $recKc]], 'Kč') ?>
-      <p class="muted small">Zaplacené poukazy podle měsíce, kdy byly objednány. Nezaplacené objednávky a zrušené poukazy se do prodeje nepočítají (jsou v tabulce dole).</p>
+      <h2>🎁 Poukazy – prodané a nezaplacené (Kč)</h2>
+      <?php $webKc = $sl($pk, 'kc_web'); $recKc = []; foreach ($pk as $m => $r) $recKc[$m] = (float)$r['kc'] - (float)$r['kc_web'];
+            $cekPrev = $sl($pk, 'ceka_prevod_kc'); $cekHot = []; foreach ($pk as $m => $r) $cekHot[$m] = (float)$r['ceka_kc'] - (float)$r['ceka_prevod_kc']; ?>
+      <?= prehledy_graf($mesice, [['nazev' => 'zaplacené – z webu', 'barva' => '#b07a3a', 'data' => $webKc], ['nazev' => 'zaplacené – na recepci', 'barva' => '#6b4a2b', 'data' => $recKc],
+          ['nazev' => 'nezaplacené – hotově v salonu', 'barva' => '#d9b98a', 'data' => $cekHot], ['nazev' => 'nezaplacené – převodem', 'barva' => '#c9c2b8', 'data' => $cekPrev]], 'Kč') ?>
+      <p class="muted small">Podle měsíce, kdy byl poukaz objednán. Číslo nad sloupcem je součet zaplacených i nezaplacených. „Nezaplacené“ jsou poukazy ve stavu Objednáno – u plateb hotově v salonu to znamená, že je recepce ještě neoznačila jako zaplacené. Zrušené poukazy se nepočítají.</p>
     </section>
 
     <section class="card">
@@ -163,17 +168,18 @@ function stranka_prehledy(array $u): void
       <h2>Tabulka po měsících</h2>
       <div class="ph-tbl-wrap">
       <table class="tbl ph-tbl">
-        <tr><th>Měsíc</th><th>Poukazy prodané</th><th>z toho web</th><th>Poukazy čekají na platbu</th><th>Zrušené</th><th>Čerpáno z poukazů</th><th>Žádosti z webu</th><th>hodnota žádostí</th><th>Proběhlé masáže</th><th>různých zákazníků</th><th>hodnota masáží</th><th>Noví zákazníci</th></tr>
-        <?php $s = array_fill_keys(['ks', 'kc', 'ks_web', 'kc_web', 'ceka_ks', 'ceka_kc', 'zr', 'cerp', 'web_ks', 'web_kc', 'nav_ks', 'nav_kc', 'novi'], 0);
+        <tr><th>Měsíc</th><th>Poukazy prodané</th><th>z toho web</th><th>Nezaplacené – hotově v salonu</th><th>Nezaplacené – převodem</th><th>Zrušené</th><th>Čerpáno z poukazů</th><th>Žádosti z webu</th><th>hodnota žádostí</th><th>Proběhlé masáže</th><th>různých zákazníků</th><th>hodnota masáží</th><th>Noví zákazníci</th></tr>
+        <?php $s = array_fill_keys(['ks', 'kc', 'ks_web', 'kc_web', 'ceka_ks', 'ceka_kc', 'cp_ks', 'cp_kc', 'zr', 'cerp', 'web_ks', 'web_kc', 'nav_ks', 'nav_kc', 'novi'], 0);
         foreach (array_reverse($mesice) as $m):
             $s['ks'] += $v($pk, $m, 'ks'); $s['kc'] += $v($pk, $m, 'kc'); $s['ks_web'] += $v($pk, $m, 'ks_web'); $s['kc_web'] += $v($pk, $m, 'kc_web');
-            $s['ceka_ks'] += $v($pk, $m, 'ceka_ks'); $s['ceka_kc'] += $v($pk, $m, 'ceka_kc'); $s['zr'] += $v($pk, $m, 'zruseno_ks'); $s['cerp'] += $v($cerp, $m, 'kc');
+            $s['ceka_ks'] += $v($pk, $m, 'ceka_ks'); $s['ceka_kc'] += $v($pk, $m, 'ceka_kc'); $s['cp_ks'] += $v($pk, $m, 'ceka_prevod_ks'); $s['cp_kc'] += $v($pk, $m, 'ceka_prevod_kc'); $s['zr'] += $v($pk, $m, 'zruseno_ks'); $s['cerp'] += $v($cerp, $m, 'kc');
             $s['web_ks'] += $v($web, $m, 'ks'); $s['web_kc'] += $v($web, $m, 'kc'); $s['nav_ks'] += $v($nav, $m, 'ks'); $s['nav_kc'] += $v($nav, $m, 'kc'); $s['novi'] += $v($novi, $m, 'ks'); ?>
           <tr<?= $m === $ted ? ' class="ted"' : '' ?>>
             <td><?= h(prehledy_mesic_txt($m)) ?><?= $m === $ted ? ' (běží)' : '' ?></td>
             <td><?= (int)$v($pk, $m, 'ks') ?> ks · <?= kc((int)$v($pk, $m, 'kc')) ?></td>
             <td><?= (int)$v($pk, $m, 'ks_web') ?> ks · <?= kc((int)$v($pk, $m, 'kc_web')) ?></td>
-            <td><?= (int)$v($pk, $m, 'ceka_ks') ?> ks · <?= kc((int)$v($pk, $m, 'ceka_kc')) ?></td>
+            <td><?= (int)($v($pk, $m, 'ceka_ks') - $v($pk, $m, 'ceka_prevod_ks')) ?> ks · <?= kc((int)($v($pk, $m, 'ceka_kc') - $v($pk, $m, 'ceka_prevod_kc'))) ?></td>
+            <td><?= (int)$v($pk, $m, 'ceka_prevod_ks') ?> ks · <?= kc((int)$v($pk, $m, 'ceka_prevod_kc')) ?></td>
             <td><?= (int)$v($pk, $m, 'zruseno_ks') ?> ks</td>
             <td><?= kc((int)$v($cerp, $m, 'kc')) ?></td>
             <td><?= (int)$v($web, $m, 'ks') ?></td>
@@ -184,7 +190,7 @@ function stranka_prehledy(array $u): void
             <td><?= (int)$v($novi, $m, 'ks') ?></td>
           </tr>
         <?php endforeach ?>
-        <tr><th>Celkem</th><th><?= (int)$s['ks'] ?> ks · <?= kc((int)$s['kc']) ?></th><th><?= (int)$s['ks_web'] ?> ks · <?= kc((int)$s['kc_web']) ?></th><th><?= (int)$s['ceka_ks'] ?> ks · <?= kc((int)$s['ceka_kc']) ?></th><th><?= (int)$s['zr'] ?> ks</th><th><?= kc((int)$s['cerp']) ?></th><th><?= (int)$s['web_ks'] ?></th><th><?= kc((int)$s['web_kc']) ?></th><th><?= (int)$s['nav_ks'] ?></th><th>—</th><th><?= kc((int)$s['nav_kc']) ?></th><th><?= (int)$s['novi'] ?></th></tr>
+        <tr><th>Celkem</th><th><?= (int)$s['ks'] ?> ks · <?= kc((int)$s['kc']) ?></th><th><?= (int)$s['ks_web'] ?> ks · <?= kc((int)$s['kc_web']) ?></th><th><?= (int)($s['ceka_ks'] - $s['cp_ks']) ?> ks · <?= kc((int)($s['ceka_kc'] - $s['cp_kc'])) ?></th><th><?= (int)$s['cp_ks'] ?> ks · <?= kc((int)$s['cp_kc']) ?></th><th><?= (int)$s['zr'] ?> ks</th><th><?= kc((int)$s['cerp']) ?></th><th><?= (int)$s['web_ks'] ?></th><th><?= kc((int)$s['web_kc']) ?></th><th><?= (int)$s['nav_ks'] ?></th><th>—</th><th><?= kc((int)$s['nav_kc']) ?></th><th><?= (int)$s['novi'] ?></th></tr>
       </table>
       </div>
       <p class="muted small">Návštěvnost webových stránek (kolik lidí si web prohlédlo) kartotéka neměří – na webu zatím není žádné počítadlo.</p>

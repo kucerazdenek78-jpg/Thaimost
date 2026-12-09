@@ -141,7 +141,7 @@ function stranka_nastaveni(array $u): void
     hlavicka('Nastavení', 'nastaveni'); ?>
     <h1>Nastavení</h1>
     <p><a class="btn" href="/?r=aplikace">📲 Aplikace (instalace na PC, APK ke stažení, PIN Prodejny) →</a></p>
-    <?php if (je_admin($u)): ?><p><a class="btn" href="/?r=prehledy">📊 Přehledy (prodané poukazy, žádosti z webu, masáže po měsících) →</a></p><?php endif ?>
+    <p><a class="btn" href="/?r=prehledy">📊 Přehledy (prodané poukazy, žádosti z webu, masáže po měsících) →</a></p>
     <?php if (je_admin($u)): ?>
     <section class="card"><h2>📇 Zákazníci v telefonu (Google kontakty)</h2>
       <p style="margin-top:0">Zákazníci z kartotéky se sami objeví v kontaktech telefonu i se značkami (⭐ stálý, 🎁 poukaz, 🎉 masáž zdarma, oblíbená masérka), takže při hovoru hned víte, kdo volá.

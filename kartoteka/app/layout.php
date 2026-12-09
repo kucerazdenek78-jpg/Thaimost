@@ -42,7 +42,7 @@ function hlavicka(string $titul, string $aktivni = ''): void
                     'posta' => ['/?r=nastaveni&amp;sekce=posta', '✉️ Pošta'],
                     'platby' => ['/?r=nastaveni&amp;sekce=platby', '💳 Platby' . ($nPlateb ? " <b class=\"cnt\">$nPlateb</b>" : '')],
                     'aplikace' => ['/?r=aplikace', '📲 Aplikace']];
-        if (je_admin($u)) $podmenu['prehledy'] = ['/?r=prehledy', '📊 Přehledy'];
+        $podmenu['prehledy'] = ['/?r=prehledy', '📊 Přehledy'];
         $podAkt = $aktivni === 'uzivatele' ? 'tym' : $aktivni;
     }
     $aktivni = $patri[$aktivni] ?? $aktivni;
