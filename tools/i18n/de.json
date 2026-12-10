@@ -434,5 +434,6 @@
  "Od koho <span class=\"hint\">(vytiskne se na poukaz, nejvýše 25 znaků)</span>": "Von wem <span class=\"hint\">(wird auf den Gutschein gedruckt, maximal 25 Zeichen)</span>",
  "Zaplatit v bankovní aplikaci": "In der Banking-App bezahlen",
  "Uložit QR kód": "QR-Code speichern",
- "Klepněte a vyberte aplikaci své banky. Pokud ji telefon nenabídne, uložte QR kód a v aplikaci banky ho načtěte z galerie.": "Tippen Sie und wählen Sie die App Ihrer Bank aus. Falls das Smartphone die App nicht vorschlägt, speichern Sie den QR-Code und scannen Sie ihn in der Bank-App aus der Galerie ein."
+ "Klepněte a vyberte aplikaci své banky. Pokud ji telefon nenabídne, uložte QR kód a v aplikaci banky ho načtěte z galerie.": "Tippen Sie und wählen Sie die App Ihrer Bank aus. Falls das Smartphone die App nicht vorschlägt, speichern Sie den QR-Code und scannen Sie ihn in der Bank-App aus der Galerie ein.",
+ "Pokud vám poukaz nedorazí e-mailem do dvou hodin od zaplacení, zkontrolujte prosím i složku nevyžádané pošty (spam).": "Sollte der Gutschein nicht innerhalb von zwei Stunden nach der Zahlung per E-Mail bei Ihnen eintreffen, überprüfen Sie bitte auch Ihren Spam-Ordner."
 }

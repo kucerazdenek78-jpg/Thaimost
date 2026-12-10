@@ -360,7 +360,7 @@
     const qrBlok = (r) => {
       if (platba !== "prevod" || !r || !r.iban || !r.vs) return "";
       const svg = V.qrSvg(V.spd({ iban: r.iban, castka: r.castka || cena(), vs: r.vs, zprava: "Poukaz " + r.vs }), 140);
-      return `<div class="qrpay">${svg}<div><b>${V.esc(T("QR platba"))}</b><br>${V.esc(T("Částka"))}: ${V.kc(r.castka || cena())}<br>${V.esc(T("Účet"))}: ${V.esc(r.ucet || r.iban)}<br>${V.esc(T("VS"))}: ${V.esc(r.vs)} <span class="hint">(${V.esc(T("číslo poukazu"))})</span><br><span class="hint">${V.esc(T("Naskenujte v aplikaci banky."))}</span><br><span class="hint">${V.esc(parovaniText())}</span>
+      return `<div class="qrpay">${svg}<div><b>${V.esc(T("QR platba"))}</b><br>${V.esc(T("Částka"))}: ${V.kc(r.castka || cena())}<br>${V.esc(T("Účet"))}: ${V.esc(r.ucet || r.iban)}<br>${V.esc(T("VS"))}: ${V.esc(r.vs)} <span class="hint">(${V.esc(T("číslo poukazu"))})</span><br><span class="hint">${V.esc(T("Naskenujte v aplikaci banky."))}</span><br><span class="hint">${V.esc(parovaniText())}</span><br><span class="hint"><b>${V.esc(T("Pokud vám poukaz nedorazí e-mailem do dvou hodin od zaplacení, zkontrolujte prosím i složku nevyžádané pošty (spam)."))}</b></span>
         <div class="qrakce" hidden><button class="btn btn-dark" type="button" id="qrSdilet" hidden>${V.esc(T("Zaplatit v bankovní aplikaci"))}</button><button class="btn btn-ghost" type="button" id="qrUlozit">${V.esc(T("Uložit QR kód"))}</button>
         <span class="hint" id="qrNapoveda" hidden>${V.esc(T("Klepněte a vyberte aplikaci své banky. Pokud ji telefon nenabídne, uložte QR kód a v aplikaci banky ho načtěte z galerie."))}</span></div></div></div>`;
     };
