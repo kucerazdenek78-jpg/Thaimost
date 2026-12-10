@@ -154,7 +154,7 @@ window.THAI_I18N.de = {
  "Jemná tlaková masáž v pohodlném oblečení pro nastávající maminky, vždy podle aktuálního stavu. Uleví od bolestí zad a hlavy, napětí a otoků a pomůže lépe spát.": "Eine sanfte Druckmassage in bequemer Kleidung für werdende Mütter, stets angepasst an den aktuellen Zustand. Sie lindert Rücken- und Kopfschmerzen, Verspannungen und Schwellungen und trägt zu einem besseren Schlaf bei.",
  "Whirlpool a sauna": "Whirlpool und Sauna",
  "Privátní relaxace jen pro vás ve whirlpoolu a sauně. Vířivá lázeň uvolní svaly, sauna prohřeje; ke všem procedurám karafa vody zdarma, k dispozici i sklenka šampaňského.": "Private Entspannung nur für Sie im Whirlpool und in der Sauna. Der Whirlpool lockert die Muskeln, die Sauna wärmt Sie auf; zu allen Behandlungen gibt es eine Karaffe Wasser gratis, außerdem steht ein Glas Champagner zur Verfügung.",
- "Whirlpool + sauna": "Whirlpool + Sauna",
+ "Sauna": "Sauna",
  "90 min whirlpool": "90 Minuten Whirlpool",
  "90 min whirlpool + sauna": "90 Minuten Whirlpool + Sauna",
  "60 min párová masáž (2 masérky) + šampaňské + whirlpool + sauna 90 minut": "60 Min. Paarmassage (2 Masseurinnen) + Champagner + Whirlpool + Sauna 90 Min.",
