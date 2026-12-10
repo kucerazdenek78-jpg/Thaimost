@@ -25,6 +25,27 @@ SITE = "https://www.thaimost.cz"
 TODAY = date.today().isoformat()
 GMAPS = "https://www.google.com/maps?cid=13481975087391624487"
 RATING, REVIEWS = "4,8", "240"          # stejné hodnoty jako v index.html (aggregateRating)
+GDPR_PLATNOST = "19. 11. 2026"          # datum účinnosti zásad GDPR (neposouvá se regenerací)
+
+# Meta Pixel + cookie lišta – vkládá se před </head> na každou generovanou stránku.
+# Shodné se zbytkem webu (index.html, firma.html); cesty jsou absolutní, blok je na všech stránkách stejný.
+HLAVICKA_MERENI = """<!-- Meta Pixel Code -->
+<script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('consent', 'revoke');
+fbq('init', '1184897190890415');
+fbq('track', 'PageView');
+</script>
+<!-- End Meta Pixel Code -->
+<script src="/assets/js/cookie-consent.js" defer></script>
+"""
 
 LOTUS = ('<svg viewBox="0 0 120 80" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round">'
          '<path d="M60 70 C52 52 52 30 60 10 C68 30 68 52 60 70Z"/><path d="M60 70 C46 60 36 44 34 26 C48 32 58 48 60 70Z"/>'
@@ -113,7 +134,7 @@ def head(R, title, desc, path, image="assets/og-image.jpg", graph=None, robots="
 <link rel="stylesheet" href="{R}assets/css/fonts.css">
 <link rel="stylesheet" href="{R}assets/css/style.css?v=20261116y">
 <link rel="stylesheet" href="{R}assets/css/sub.css?v=20261116y">
-{ld}</head>
+{ld}{HLAVICKA_MERENI}</head>
 <body class="sub">
 """
 
@@ -151,7 +172,7 @@ def footer(R, sid=None):
       <div><h4>Kontakt</h4><a href="{TEL_HREF}">{TEL}</a><br><a href="mailto:salon@thaimost.cz">salon@thaimost.cz</a><br>{e(S["adresa"][0])}<br>{e(S["adresa"][1])}<br><br>Po–Pá 9–20 h<br>So–Ne pouze wellness<br><a href="{GMAPS}" target="_blank" rel="noopener">Mapa a recenze</a></div>
       <div><h4>Masáže a rituály</h4><ul class="f-serv">{links}</ul></div>
     </div>
-    <div class="f-bottom"><span>© {date.today().year} Thajské masáže Most · IČO {e(S["ico"])}</span><span class="f-links"><a href="{R}">Úvodní stránka</a><a href="{R}sluzby/">Ceník</a><a href="{R}ochrana-osobnich-udaju/">Ochrana osobních údajů</a></span></div>
+    <div class="f-bottom"><span>© {date.today().year} Thajské masáže Most · IČO {e(S["ico"])}</span><span class="f-links"><a href="{R}">Úvodní stránka</a><a href="{R}sluzby/">Ceník</a><a href="{R}ochrana-osobnich-udaju/">Ochrana osobních údajů</a><a href="{R}obchodni-podminky-provozni-rad-gdpr.pdf" target="_blank">Obchodní podmínky</a></span></div>
   </div>
 </footer>
 <div class="callbar">
@@ -425,7 +446,7 @@ def page_osobni_udaje():
     crumbs = [("Ochrana osobních údajů", path)]
     def sec(h, html): return f"<h2>{h}</h2>\n{html}\n"
     t = "".join([
-        f"<p>Tady popisujeme, jaké osobní údaje v salonu Thai Most zpracováváme, proč, jak dlouho a jaká máte práva. Platí od {date.today().strftime('%-d. %-m. %Y')}.</p>",
+        f"<p>Tady popisujeme, jaké osobní údaje v salonu Thai Most zpracováváme, proč, jak dlouho a jaká máte práva. Platí od {GDPR_PLATNOST}.</p>",
         sec("Kdo údaje zpracovává (správce)", f"<p>{e(PROVOZOVATEL)} · IČO {e(S['ico'])}<br>Provozovna: {e(S['adresa'][0])}, {e(S['adresa'][1])}<br>Kontakt pro otázky k osobním údajům: <a href=\"mailto:salon@thaimost.cz\">salon@thaimost.cz</a>, <a href=\"{TEL_HREF}\">{TEL}</a></p>"),
         sec("Jaké údaje a proč", """<ul>
 <li><b>Objednávka termínu</b> (formulář na webu, telefon, osobně): jméno, příjmení, telefon, případně e-mail, vybraná masáž, kdy se vám hodí a vaše poznámka. Účel: domluvit a připravit termín, poslat potvrzení. Právní základ: jednání o smlouvě a její plnění.</li>
@@ -476,7 +497,7 @@ def page_redirect(path, target, nazev):
 <link rel="canonical" href="{SITE}/">
 <meta http-equiv="refresh" content="0; url=../{target}">
 <script>location.replace("../{target}");</script>
-</head><body><p><a href="../{target}">{e(nazev)} – pokračovat na Thai Most, thajské masáže Most</a></p></body></html>
+{HLAVICKA_MERENI}</head><body><p><a href="../{target}">{e(nazev)} – pokračovat na Thai Most, thajské masáže Most</a></p></body></html>
 """)
 
 
