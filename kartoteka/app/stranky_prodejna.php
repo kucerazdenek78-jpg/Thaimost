@@ -154,11 +154,20 @@ function stranka_prodejna(): void
     .pd-hotovo .pd-stav{color:#3f7d53;font-weight:700}
     .pd-vyr-nadpis{margin:14px 0 2px;font-size:.92rem;color:var(--muted,#7a6a55);font-weight:700}
     .pd-paticka{text-align:center;margin:22px 0 4px}
+    .pd-taby{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 0}
+    .pd-tab{font:inherit;cursor:pointer;border:1px solid var(--line,#e5ddd0);background:var(--paper,#fff);border-radius:14px;padding:12px 8px;font-weight:700;line-height:1.3;color:inherit}
+    .pd-tab .pd-pocet{margin-left:4px}
+    .pd-tab.akt{background:#6b4a2b;border-color:#6b4a2b;color:#fff}
+    .pd-panel{display:none;margin-top:10px}.pd-panel.akt{display:block}
+    .pd-panel:not(.pd-vse) .pd-dalsi{display:none}
+    .pd-vic{width:100%;margin-top:8px}
+    .pd-panel.pd-vse .pd-vic .t1,.pd-panel:not(.pd-vse) .pd-vic .t2{display:none}
+    details.pd-vyr-box{margin-top:12px;border-top:1px solid var(--line,#eee);padding-top:8px}
+    details.pd-vyr-box summary{cursor:pointer;font-size:.92rem;color:var(--muted,#7a6a55);font-weight:700}
     @media(max-width:520px){.pd-radek{flex-direction:column}.pd-cislo input{width:100%}.pd-cislo{width:100%}}
     </style>
     <div class="prodejna">
-    <h1>🛍️ Prodejna</h1>
-    <p class="muted small">Jednoduchý režim pro recepci. Online plánování masáží bude až od nového roku – teď objednávky jen vyřizujete (voláte zákazníkům).</p>
+    <h1 style="margin-bottom:.2em">🛍️ Prodejna</h1>
 
     <div id="pdPush" class="pd-blok" style="display:none;background:#f3ede4"></div>
 
@@ -184,11 +193,17 @@ function stranka_prodejna(): void
       <?php endif ?>
     </section>
 
-    <section class="pd-blok">
-      <h2>📥 Objednávky z webu <span class="pd-pocet<?= $zadosti ? ' pd-upoz' : '' ?>"><?= count($zadosti) ?></span></h2>
+    <div class="pd-taby">
+      <button type="button" class="pd-tab akt" data-tab="obj">📥 Objednávky z webu <span class="pd-pocet<?= $zadosti ? ' pd-upoz' : '' ?>"><?= count($zadosti) ?></span></button>
+      <button type="button" class="pd-tab" data-tab="pouk">🎁 Poukazy k vyzvednutí <span class="pd-pocet<?= $pouk ? ' pd-upoz' : '' ?>"><?= count($pouk) ?></span></button>
+    </div>
+
+    <section class="pd-blok pd-panel akt" data-panel="obj">
+      <h2>📥 Objednávky z webu</h2>
+      <p class="muted small" style="margin-top:-4px">Zavolej zákazníkovi, domluv termín a klepni na Vyřešeno.</p>
       <?php if (!$zadosti): ?><p class="muted">Žádné nevyřízené objednávky.</p><?php else: ?>
-        <?php foreach ($zadosti as $z): ?>
-          <div class="pd-radek">
+        <?php foreach ($zadosti as $i => $z): ?>
+          <div class="pd-radek<?= $i >= 2 ? ' pd-dalsi' : '' ?>">
             <div class="pd-info">
               <b><?= h(trim(($z['jmeno'] ?? '') . ' ' . ($z['prijmeni'] ?? ''))) ?></b> · <a href="tel:<?= h($z['telefon']) ?>"><?= h($z['telefon']) ?></a><br>
               <?= h((string)($z['sluzba'] ?? '')) ?><?= ($z['var_popis'] ?? '') ? ' – ' . h($z['var_popis']) : '' ?><br>
@@ -200,9 +215,10 @@ function stranka_prodejna(): void
             <form method="post" class="pd-vyr"><?= csrf_pole() ?><input type="hidden" name="akce" value="vyreseno"><input type="hidden" name="rez_id" value="<?= (int)$z['id'] ?>"><button class="btn">✅ Vyřešeno</button></form>
           </div>
         <?php endforeach ?>
+        <?php if (count($zadosti) > 2): ?><button type="button" class="btn pd-vic"><span class="t1">▾ Zobrazit všech <?= count($zadosti) ?></span><span class="t2">▴ Jen poslední 2</span></button><?php endif ?>
       <?php endif ?>
       <?php if ($vyrizene): ?>
-        <p class="pd-vyr-nadpis">✓ Vyřízené</p>
+        <details class="pd-vyr-box"><summary>✓ Vyřízené (<?= count($vyrizene) ?>)</summary>
         <?php foreach ($vyrizene as $z): ?>
           <div class="pd-radek pd-hotovo">
             <div class="pd-info">
@@ -212,21 +228,23 @@ function stranka_prodejna(): void
             <form method="post" class="pd-vyr"><?= csrf_pole() ?><input type="hidden" name="akce" value="vratit"><input type="hidden" name="rez_id" value="<?= (int)$z['id'] ?>"><button class="btn" title="Vrátit mezi nevyřízené">↩ Vrátit</button></form>
           </div>
         <?php endforeach ?>
+        </details>
       <?php endif ?>
     </section>
 
-    <section class="pd-blok">
-      <h2>🎁 Poukazy z webu k vyzvednutí <span class="pd-pocet"><?= count($pouk) ?></span></h2>
+    <section class="pd-blok pd-panel" data-panel="pouk">
+      <h2>🎁 Poukazy z webu k vyzvednutí</h2>
       <p class="muted small" style="margin-top:-4px">Zaplacené online poukazy bez fyzického čísla – při vyzvednutí zapiš číslo z předtištěného poukazu.</p>
       <?php if (!$pouk): ?><p class="muted">Žádné čekající poukazy.</p><?php else: ?>
-        <?php foreach ($pouk as $p): ?>
-          <div class="pd-radek">
+        <?php foreach ($pouk as $i => $p): ?>
+          <div class="pd-radek<?= $i >= 2 ? ' pd-dalsi' : '' ?>">
             <div class="pd-info"><b><?= h($p['kod']) ?></b> · <?= (int)$p['hodnota'] > 0 ? kc($p['hodnota']) : h((string)($p['sluzba_text'] ?? '')) ?><br>
               <span class="muted small"><?= ($p['pro_koho'] ?? '') ? 'pro ' . h($p['pro_koho']) . ' · ' : '' ?><?= ($p['objednal_jmeno'] ?? '') ? h($p['objednal_jmeno']) . ' ' : '' ?><?= h((string)($p['objednal_tel'] ?? '')) ?></span></div>
             <form method="post" class="pd-cislo"><?= csrf_pole() ?><input type="hidden" name="akce" value="zapsat_cislo"><input type="hidden" name="poukaz_id" value="<?= (int)$p['id'] ?>">
               <input name="cislo" inputmode="numeric" autocomplete="off" placeholder="číslo poukazu" required><button class="btn">Uložit</button></form>
           </div>
         <?php endforeach ?>
+        <?php if (count($pouk) > 2): ?><button type="button" class="btn pd-vic"><span class="t1">▾ Zobrazit všech <?= count($pouk) ?></span><span class="t2">▴ Jen poslední 2</span></button><?php endif ?>
       <?php endif ?>
     </section>
 
@@ -235,6 +253,20 @@ function stranka_prodejna(): void
     <?php endif ?>
     </div>
 
+    <script>
+    // Přepínání Objednávky / Poukazy a „zobrazit všechny“ – volba se pamatuje (stránka se sama obnovuje každou minutu)
+    (function(){
+      function ls(k,v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } }
+      var taby=document.querySelectorAll('.pd-tab'), panely=document.querySelectorAll('.pd-panel');
+      function zvol(t){ taby.forEach(function(b){ b.classList.toggle('akt', b.dataset.tab===t); }); panely.forEach(function(p){ p.classList.toggle('akt', p.dataset.panel===t); }); }
+      taby.forEach(function(b){ b.addEventListener('click', function(){ zvol(b.dataset.tab); ls('pdTab', b.dataset.tab); }); });
+      var t=ls('pdTab'); if(t==='obj'||t==='pouk') zvol(t);
+      panely.forEach(function(p){
+        var k='pdVse_'+p.dataset.panel; if(ls(k)==='1') p.classList.add('pd-vse');
+        var v=p.querySelector('.pd-vic'); if(v) v.addEventListener('click', function(){ ls(k, p.classList.toggle('pd-vse') ? '1' : '0'); });
+      });
+    })();
+    </script>
     <script src="/skener.js?v=2"></script>
     <script>
     (function(){
