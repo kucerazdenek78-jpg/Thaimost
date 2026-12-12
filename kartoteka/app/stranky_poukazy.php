@@ -359,7 +359,7 @@ function poukaz_posli_emailem(array $p, string $komu): array
         'Poukaz si můžete vytisknout. Má rozměr 210 × 100 mm, na papíru A4 zabere horní třetinu a stačí ho vystřihnout.',
         'Termín masáže si můžete domluvit telefonicky na 778 429 329, e-mailem na salon@thaimost.cz nebo na www.thaimost.cz.',
         'STORNO: objednanou masáž lze zrušit nejpozději 24 hodin předem, jinak propadá bez náhrady.',
-        '', 'Děkujeme a těšíme se na vás.', 'Thajské masáže Most', 'SNP 2654/26, 434 01 Most', 'salon@thaimost.cz · www.thaimost.cz');
+        '', 'Děkujeme a těšíme se na vás.', 'Thajské masáže Most', 'SNP 2654/26, 434 01 Most', '+420 778 429 329 · salon@thaimost.cz · www.thaimost.cz', '', 'Uložte si nás do telefonu, ať při hovoru vidíte, kdo volá: https://www.thaimost.cz/thai-most.vcf');
     try { $pdf = poukaz_pdf($p); } catch (Throwable $e) { return ['PDF poukazu se nepodařilo vytvořit: ' . $e->getMessage(), 'err']; }
     $id = posli_email($komu, 'Thai Most – dárkový poukaz ' . $p['kod'], implode("\n", $radky) . "\n",
         ['nazev' => poukaz_soubor($p), 'mime' => 'application/pdf', 'obsah' => $pdf]);
