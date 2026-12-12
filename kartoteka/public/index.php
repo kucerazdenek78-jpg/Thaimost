@@ -29,6 +29,7 @@ require $root . '/app/plan.php';
 require $root . '/app/poukaz_pdf.php';
 require $root . '/app/prehled.php';
 require $root . '/app/google_kontakty.php';
+require $root . '/app/recepce_hodnoceni.php';   // hodnocení recepce na tabletu u vchodu + přehled ve Správě
 require $root . '/app/prehledy.php';   // Správa → Přehledy (měsíční čísla a grafy)
 require $root . '/app/hlas.php';   // hlasový správce (box v kanceláři) – čtení s klíčem, 27. 11. 2026
 
@@ -74,6 +75,8 @@ if ($r === 'tablet_api') {
 if ($r === 'logout') { session_start_safe(); trvale_prihlaseni_zrus(); session_destroy(); presmeruj('/?r=login'); }
 // Prodejna: režim „čtečka“ na recepci bez přihlášení, chráněný jen PINem (nastaví admin ve Správě → Aplikace)
 if ($r === 'prodejna') { stranka_prodejna(); exit; }
+// tablet u vchodu s hodnocením recepce: bez přihlášení, chráněný tajným odkazem (Správa → Hodnocení recepce)
+if ($r === 'recepce_kiosk') { stranka_recepce_kiosk(); exit; }
 // manifest instalovatelné aplikace (Android/PC: Chrome → Nainstalovat aplikaci). Otevírá se rovnou na hlavní kartotéku
 // (Masérny) s plovoucí ikonou 🤖 Asistenta v rohu – ne do chatu asistenta.
 if ($r === 'manifest') {
@@ -109,7 +112,7 @@ $stranky = [
     'ai' => 'stranka_ai', 'ai_pravidla' => 'stranka_ai_pravidla', 'ai_log' => 'stranka_ai_log',
     'google' => 'stranka_google', 'google_zpet' => 'stranka_google_zpet',
     'hlas_klic' => 'stranka_hlas_klic',
-    'prehledy' => 'stranka_prehledy',
+    'prehledy' => 'stranka_prehledy', 'recepce_hodnoceni' => 'stranka_recepce_hodnoceni',
 ];
 if (!isset($stranky[$r])) { http_response_code(404); $r = 'dnes'; }
 if ($r === 'poplach') gk_priprav_tik();   // automatická synchronizace Google kontaktů (po odeslání odpovědi; jen když je zapnutá a je na čase)
