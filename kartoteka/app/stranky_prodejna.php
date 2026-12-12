@@ -154,6 +154,13 @@ function stranka_prodejna(): void
     .pd-hotovo .pd-stav{color:#3f7d53;font-weight:700}
     .pd-vyr-nadpis{margin:14px 0 2px;font-size:.92rem;color:var(--muted,#7a6a55);font-weight:700}
     .pd-paticka{text-align:center;margin:22px 0 4px}
+    /* skener a přepínač zůstávají nahoře, roluje se jen seznam pod nimi (ne když je otevřený naskenovaný poukaz – ten může být vysoký) */
+    .pd-top.pd-pevne{position:sticky;top:0;z-index:20;background:var(--bg,#f6f1ea);margin:0 -14px;padding:6px 14px 10px;box-shadow:0 6px 8px -6px rgba(60,40,20,.25)}
+    .pd-top.pd-pevne .pd-blok{margin:0;padding:12px 14px}
+    .pd-top.pd-pevne .pd-blok h2{margin-bottom:.4em}
+    .pd-top.pd-pevne .btn.big{padding:11px 18px}
+    .pd-top.pd-pevne .pd-taby{margin-top:10px}
+    .pd-top.pd-pevne .pd-tab{padding:9px 8px}
     .pd-taby{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 0}
     .pd-tab{font:inherit;cursor:pointer;border:1px solid var(--line,#e5ddd0);background:var(--paper,#fff);border-radius:14px;padding:12px 8px;font-weight:700;line-height:1.3;color:inherit}
     .pd-tab .pd-pocet{margin-left:4px}
@@ -171,6 +178,7 @@ function stranka_prodejna(): void
 
     <div id="pdPush" class="pd-blok" style="display:none;background:#f3ede4"></div>
 
+    <div class="pd-top<?= $skenKod === '' ? ' pd-pevne' : '' ?>">
     <section class="pd-blok">
       <h2>📷 Poukaz – uplatnit</h2>
       <button type="button" class="btn big" id="pdScan">📷 Naskenovat QR poukazu</button>
@@ -196,6 +204,7 @@ function stranka_prodejna(): void
     <div class="pd-taby">
       <button type="button" class="pd-tab akt" data-tab="obj">📥 Objednávky z webu <span class="pd-pocet<?= $zadosti ? ' pd-upoz' : '' ?>"><?= count($zadosti) ?></span></button>
       <button type="button" class="pd-tab" data-tab="pouk">🎁 Poukazy k vyzvednutí <span class="pd-pocet<?= $pouk ? ' pd-upoz' : '' ?>"><?= count($pouk) ?></span></button>
+    </div>
     </div>
 
     <section class="pd-blok pd-panel akt" data-panel="obj">
