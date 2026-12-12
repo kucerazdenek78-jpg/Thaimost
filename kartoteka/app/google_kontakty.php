@@ -17,7 +17,7 @@ declare(strict_types=1);
  *  - Přihlašovací údaje (Client Secret, tokeny) jsou v samostatné tabulce google_nast a nikdy se nezobrazují.
  */
 
-const GK_SKUPINA = 'Thai Most';
+const GK_SKUPINA = 'Thai Most zákazníci';
 const GK_SCOPE = 'openid email https://www.googleapis.com/auth/contacts';
 const GK_ZNACKA_ZACATEK = '▶ Thai Most kartotéka';
 const GK_ZNACKA_KONEC = '◀ konec zápisu z kartotéky';
