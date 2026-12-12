@@ -168,6 +168,8 @@ function stranka_prodejna(): void
     .pd-panel{display:none;margin-top:10px}.pd-panel.akt{display:block}
     .pd-panel:not(.pd-vse) .pd-dalsi{display:none}
     .pd-vic{width:100%;margin-top:8px}
+    .pd-obj{display:inline-block;background:#6b4a2b;color:#fff;border-radius:8px;padding:1px 9px;font-weight:700;margin-right:4px}
+    .pd-panel.pd-hleda .pd-radek{display:none}.pd-panel.pd-hleda .pd-radek.pd-shoda{display:flex}.pd-panel.pd-hleda .pd-vic{display:none}
     .pd-panel.pd-vse .pd-vic .t1,.pd-panel:not(.pd-vse) .pd-vic .t2{display:none}
     details.pd-vyr-box{margin-top:12px;border-top:1px solid var(--line,#eee);padding-top:8px}
     details.pd-vyr-box summary{cursor:pointer;font-size:.92rem;color:var(--muted,#7a6a55);font-weight:700}
@@ -245,9 +247,11 @@ function stranka_prodejna(): void
       <h2>🎁 Poukazy z webu k vyzvednutí</h2>
       <p class="muted small" style="margin-top:-4px">Zaplacené online poukazy bez fyzického čísla – při vyzvednutí zapiš číslo z předtištěného poukazu.</p>
       <?php if (!$pouk): ?><p class="muted">Žádné čekající poukazy.</p><?php else: ?>
-        <?php foreach ($pouk as $i => $p): ?>
-          <div class="pd-radek<?= $i >= 2 ? ' pd-dalsi' : '' ?>">
-            <div class="pd-info"><b><?= h($p['kod']) ?></b> · <?= (int)$p['hodnota'] > 0 ? kc($p['hodnota']) : h((string)($p['sluzba_text'] ?? '')) ?><br>
+        <div class="field"><input id="pdHledat" type="search" autocomplete="off" placeholder="🔍 hledat: číslo objednávky (VS), jméno, příjmení, telefon"></div>
+        <p class="muted" id="pdNic" hidden>Nic nenalezeno.</p>
+        <?php foreach ($pouk as $i => $p): $cObj = poukaz_cislo_obj($p); ?>
+          <div class="pd-radek<?= $i >= 2 ? ' pd-dalsi' : '' ?>" data-cislo="<?= h($cObj) ?>" data-hledat="<?= h(mb_strtolower($cObj . ' ' . $p['kod'] . ' ' . ($p['objednal_jmeno'] ?? '') . ' ' . ($p['pro_koho'] ?? '') . ' ' . ($p['od_koho'] ?? '') . ' ' . ($p['objednal_tel'] ?? '') . ' ' . ($p['objednal_email'] ?? ''))) ?>">
+            <div class="pd-info"><span class="pd-obj">č. <?= h($cObj) ?></span> <b><?= h($p['kod']) ?></b> · <?= (int)$p['hodnota'] > 0 ? kc($p['hodnota']) : h((string)($p['sluzba_text'] ?? '')) ?><br>
               <span class="muted small"><?= ($p['pro_koho'] ?? '') ? 'pro ' . h($p['pro_koho']) . ' · ' : '' ?><?= ($p['objednal_jmeno'] ?? '') ? h($p['objednal_jmeno']) . ' ' : '' ?><?= h((string)($p['objednal_tel'] ?? '')) ?></span></div>
             <form method="post" class="pd-cislo"><?= csrf_pole() ?><input type="hidden" name="akce" value="zapsat_cislo"><input type="hidden" name="poukaz_id" value="<?= (int)$p['id'] ?>">
               <input name="cislo" inputmode="numeric" autocomplete="off" placeholder="číslo poukazu" required><button class="btn">Uložit</button></form>
@@ -276,6 +280,26 @@ function stranka_prodejna(): void
       });
     })();
     </script>
+    <script>
+    // Hledání v poukazech k vyzvednutí: číslo objednávky (= variabilní symbol platby), jméno, příjmení, telefon. Bez ohledu na háčky a čárky.
+    (function(){
+      var i=document.getElementById('pdHledat'); if(!i) return;
+      var panel=i.closest('.pd-panel'), radky=panel.querySelectorAll('.pd-radek'), nic=document.getElementById('pdNic');
+      function bez(t){ t=(t||'').toLowerCase(); try{ t=t.normalize('NFD').replace(/[\u0300-\u036f]/g,''); }catch(e){} return t; }
+      function hledej(){
+        var q=bez(i.value).trim(), slova=q.split(/\s+/).filter(Boolean), n=0;
+        panel.classList.toggle('pd-hleda', q!=='');
+        // samotné číslo = nejdřív přesné číslo objednávky; až když žádné takové není, hledá se i v telefonech a kódech
+        var presne=false; if(/^\d+$/.test(q)) radky.forEach(function(r){ if(r.dataset.cislo===q) presne=true; });
+        radky.forEach(function(r){
+          var t=bez(r.dataset.hledat), ok=q!=='' && (presne ? r.dataset.cislo===q : slova.every(function(s){ return t.indexOf(s)>=0; }));
+          r.classList.toggle('pd-shoda', ok); if(ok) n++;
+        });
+        if(nic) nic.hidden = q==='' || n>0;
+      }
+      i.addEventListener('input', hledej);
+    })();
+    </script>
     <script src="/skener.js?v=2"></script>
     <script>
     (function(){
@@ -286,7 +310,7 @@ function stranka_prodejna(): void
       }); });
       if(i) i.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); go(i.value); } });
       // automatická obnova kvůli novým objednávkám (každých 60 s), když se needituje a není otevřený naskenovaný poukaz
-      setInterval(function(){ var ae=document.activeElement; if(!/[?&]kod=/.test(location.search) && (!ae||ae.tagName!=='INPUT')) location.reload(); }, 60000);
+      setInterval(function(){ var ae=document.activeElement; if(!/[?&]kod=/.test(location.search) && (!ae||ae.tagName!=='INPUT') && !((document.getElementById('pdHledat')||{}).value)) location.reload(); }, 60000);
     })();
     </script>
     <script>
