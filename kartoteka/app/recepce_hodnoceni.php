@@ -216,6 +216,21 @@ function stranka_recepce_hodnoceni(array $u): void
         }
     }
     $posledni = q('SELECT * FROM hodnoceni_recepce ORDER BY cas DESC, id DESC LIMIT 100')->fetchAll();
+    // podle recepční: každé hodnocení se přičte té, kdo měla v tu chvíli schválenou směnu (když jich bylo víc, každé z nich)
+    $smenyObd = [];
+    try {
+        foreach (q("SELECT s.datum, s.od, s.do_, u.jmeno FROM smeny s JOIN uzivatele u ON u.id=s.uzivatel_id WHERE s.stav='schvaleno' AND s.datum >= ?", [substr($od, 0, 10)])->fetchAll() as $sm) $smenyObd[$sm['datum']][] = $sm;
+    } catch (Throwable $e) {}
+    $poRec = [];
+    foreach (q('SELECT znamka, cas FROM hodnoceni_recepce WHERE cas >= ?', [$od])->fetchAll() as $r) {
+        $hm = substr((string)$r['cas'], 11, 5); $kdoTam = [];
+        foreach ($smenyObd[substr((string)$r['cas'], 0, 10)] ?? [] as $sm) if ($sm['od'] <= $hm && $sm['do_'] > $hm) $kdoTam[$sm['jmeno']] = true;
+        foreach (array_keys($kdoTam ?: ['— bez směny v plánu' => true]) as $jm) {
+            $poRec[$jm] ??= ['n' => 0, 's' => 0, 'ok' => 0, 'po' => [4 => 0, 3 => 0, 2 => 0, 1 => 0]];
+            $poRec[$jm]['n']++; $poRec[$jm]['s'] += (int)$r['znamka']; $poRec[$jm]['ok'] += (int)$r['znamka'] >= 3 ? 1 : 0; $poRec[$jm]['po'][(int)$r['znamka']]++;
+        }
+    }
+    uksort($poRec, fn($a, $b) => [str_starts_with($a, '—'), $a] <=> [str_starts_with($b, '—'), $b]);
     $odkaz = rtrim(cfg()['url'] ?? '', '/') . '/?r=tablet&t=' . rh_token();
     $apk = 'https://github.com/kucerazdenek78-jpg/thaimost/releases/latest/download/thai-most-tablet.apk';
 
@@ -271,6 +286,19 @@ function stranka_recepce_hodnoceni(array $u): void
       endif ?>
     </section>
 
+    <section class="card">
+      <h2>Podle recepční (posledních <?= $dni ?> dní)</h2>
+      <?php if (!$poRec): ?><p class="muted">Za toto období zatím žádné hodnocení.</p><?php else: ?>
+      <table class="tbl"><tr><th>Recepční</th><th>Hodnocení</th><th>Spokojených</th><th>Průměr</th><?php foreach (RH_ZNAMKY as $nz): ?><th><?= h($nz) ?></th><?php endforeach ?></tr>
+        <?php foreach ($poRec as $jm => $x): ?>
+          <tr><td><b><?= h($jm) ?></b></td><td><?= $x['n'] ?></td><td><?= round($x['ok'] / $x['n'] * 100) ?> %</td><td><?= number_format($x['s'] / $x['n'], 2, ',', '') ?></td>
+            <?php foreach (RH_ZNAMKY as $z => $nz): ?><td><?= $x['po'][$z] ?></td><?php endforeach ?></tr>
+        <?php endforeach ?>
+      </table>
+      <?php endif ?>
+      <p class="muted small">Jméno se bere ze schválených směn (Správa → Směny) podle času hodnocení. Na tabletu se jména neukazují. Když měly v tu chvíli směnu dvě recepční, hodnocení se počítá oběma. Hodnocení mimo naplánované směny jsou v řádku „bez směny v plánu“.</p>
+    </section>
+
     <div class="rh-dva">
       <section class="card">
         <h2>Podle dne v týdnu</h2>
@@ -295,11 +323,11 @@ function stranka_recepce_hodnoceni(array $u): void
     <section class="card">
       <h2>Posledních 100 hodnocení</h2>
       <?php if (!$posledni): ?><p class="muted">Zatím žádné hodnocení.</p><?php else: ?>
-      <table class="tbl"><tr><th>Datum a čas</th><th>Hodnocení</th><th>Na směně podle plánu</th><?php if (je_admin($u)): ?><th></th><?php endif ?></tr>
+      <table class="tbl"><tr><th>Datum a čas</th><th>Hodnocení</th><th>Recepční (podle směny)</th><?php if (je_admin($u)): ?><th></th><?php endif ?></tr>
         <?php foreach ($posledni as $r): ?>
           <tr><td><?= h(datum_cz($r['cas'])) ?>:<?= h(substr((string)$r['cas'], 17, 2)) ?></td>
             <td><span class="rh-zn" style="background:<?= RH_BARVY[(int)$r['znamka']] ?? '#888' ?>"><?= h(RH_ZNAMKY[(int)$r['znamka']] ?? '?') ?></span></td>
-            <td class="muted small"><?= h(rh_na_smene((string)$r['cas']) ?: '—') ?></td>
+            <td><?= h(rh_na_smene((string)$r['cas']) ?: '—') ?></td>
             <?php if (je_admin($u)): ?><td style="text-align:right"><form method="post" style="display:inline"><?= csrf_pole() ?><input type="hidden" name="akce" value="smazat"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn small" data-confirm="Smazat toto hodnocení (např. zkušební klepnutí)?">Smazat</button></form></td><?php endif ?>
           </tr>
         <?php endforeach ?>
