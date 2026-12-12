@@ -10,7 +10,19 @@ function platby_interval(): int { $m = (int)posta_n('platby.interval', '60'); re
 const PLATBY_STAVY = ['nova' => 'Ke spárování', 'sparovano' => 'Spárováno', 'ignorovano' => 'Nepatří k poukazu', 'odchozi' => 'Odchozí', 'nerozpoznano' => 'Nerozpoznané avízo'];
 
 /** VS poukazu = číslo poukazu (id v kartotéce), stejné pro web i recepci. */
-function poukaz_vs_recepce(int $id): string { return (string)$id; }
+/** Číslo objednávky poukazu = variabilní symbol platby: dvojčíslí roku + pořadové číslo v roce (26152, 27001, 27002 …),
+ *  aby se čísla mezi roky nepletla. Starší poukazy si nechávají původní číslo (do prosince 2026 to bylo jen pořadí).
+ *  V roce 2026 pořadí plynule navazuje na dosavadní číslování, od dalšího roku začíná vždy od 1. */
+function poukaz_vs_recepce(int $id): string
+{
+    $rr = date('y');
+    $max = 0;
+    foreach (q("SELECT vs FROM poukazy WHERE vs LIKE ? AND length(vs) >= 5 AND id <> ?", [$rr . '%', $id])->fetchAll(PDO::FETCH_COLUMN) as $v)
+        if (ctype_digit((string)$v)) $max = max($max, (int)substr((string)$v, 2));
+    $n = $max > 0 ? $max + 1 : ($rr === '26' ? $id : 1);
+    do { $vs = $rr . str_pad((string)$n, 3, '0', STR_PAD_LEFT); $n++; } while (q1('SELECT 1 FROM poukazy WHERE vs=? AND id<>?', [$vs, $id]));
+    return $vs;
+}
 
 /** Platnost poukazu v měsících od nákupu (Nastavení → Poukazy a platba). Do té doby se musí zákazník objednat. */
 function poukaz_platnost_mes(): int { return max(1, min(36, (int)nastaveni('poukaz_platnost_mes', '6'))); }

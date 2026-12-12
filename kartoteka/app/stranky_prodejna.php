@@ -69,6 +69,22 @@ function stranka_prodejna(): void
                 flash('Poukaz ' . $p['kod'] . ': číslo ' . $cislo . ' uloženo, označeno jako vydané.');
             }
             presmeruj('/?r=prodejna');
+        } elseif ($akce === 'vydat') {
+            // osobní vyzvednutí: zákazník zaplatil (hotově, pokud už nezaplatil převodem) a dostal předtištěný poukaz,
+            // na který recepce ručně napsala číslo objednávky → poukaz je aktivní (vydáno) a dá se pod tím číslem najít
+            $id = (int)($_POST['poukaz_id'] ?? 0);
+            $p = q1('SELECT * FROM poukazy WHERE id=?', [$id]);
+            if ($p && in_array($p['stav'], ['objednano', 'zaplaceno'], true)) {
+                $cislo = trim((string)$p['cislo_tisteny']) !== '' ? $p['cislo_tisteny'] : poukaz_cislo_obj($p);
+                $plat = $p['stav'] === 'objednano' ? 'Hotově v salonu při vyzvednutí' : (trim((string)$p['platba']) !== '' ? $p['platba'] : 'hotově');
+                q("UPDATE poukazy SET cislo_tisteny=?, platba=?, stav='vydano' WHERE id=?", [$cislo, $plat, $id]);
+                try { poukaz_razitko($id); } catch (Throwable $e) {}
+                zapis_log('poukaz_vydan_prodejna', "$p[kod] č. $cislo" . ($p['stav'] === 'objednano' ? ' (zaplaceno hotově)' : ''));
+                flash('Poukaz č. ' . $cislo . ' vydán' . ($p['stav'] === 'objednano' ? ' a zaplacen hotově' : '') . ' – je aktivní.');
+            } elseif ($p) {
+                flash('Poukaz č. ' . poukaz_cislo_obj($p) . ' nejde vydat (stav: ' . (STAVY_POUKAZU[$p['stav']] ?? $p['stav']) . ').', 'chyba');
+            }
+            presmeruj('/?r=prodejna');
         } elseif ($akce === 'uplatnit') {
             $id = (int)($_POST['poukaz_id'] ?? 0);
             $p = q1('SELECT * FROM poukazy WHERE id=?', [$id]);
@@ -129,7 +145,8 @@ function stranka_prodejna(): void
     $vyrizene = q("SELECT r.*, z.jmeno, z.prijmeni, z.telefon, s.nazev AS sluzba, v.popis AS var_popis
         FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN varianty v ON v.id=r.varianta_id
         LEFT JOIN sluzby s ON s.id=v.sluzba_id WHERE r.stav='vyreseno' AND r.zdroj='web' ORDER BY r.vytvoreno DESC LIMIT 30")->fetchAll();
-    $pouk = q("SELECT * FROM poukazy WHERE zdroj='web' AND stav IN ('zaplaceno','vydano') AND TRIM(COALESCE(cislo_tisteny,''))=''
+    // poukazy z webu s osobním vyzvednutím, které ještě nebyly vydané (nezaplacené = platí se hotově při vyzvednutí)
+    $pouk = q("SELECT * FROM poukazy WHERE zdroj='web' AND stav IN ('objednano','zaplaceno') AND prevzeti NOT LIKE '%e-mail%'
         ORDER BY vytvoreno DESC")->fetchAll();
     $skenKod = trim($_GET['kod'] ?? '');
     $skenP = $skenKod !== '' ? poukaz_podle_kodu($skenKod) : null;
@@ -168,6 +185,7 @@ function stranka_prodejna(): void
     .pd-panel{display:none;margin-top:10px}.pd-panel.akt{display:block}
     .pd-panel:not(.pd-vse) .pd-dalsi{display:none}
     .pd-vic{width:100%;margin-top:8px}
+    .pd-plat{font-weight:700;font-size:.9rem}.pd-plat.ne{color:#b3261e}.pd-plat.ano{color:#2e7d4f}
     .pd-obj{display:inline-block;background:#6b4a2b;color:#fff;border-radius:8px;padding:1px 9px;font-weight:700;margin-right:4px}
     .pd-panel.pd-hleda .pd-radek{display:none}.pd-panel.pd-hleda .pd-radek.pd-shoda{display:flex}.pd-panel.pd-hleda .pd-vic{display:none}
     .pd-panel.pd-vse .pd-vic .t1,.pd-panel:not(.pd-vse) .pd-vic .t2{display:none}
@@ -244,17 +262,22 @@ function stranka_prodejna(): void
     </section>
 
     <section class="pd-blok pd-panel" data-panel="pouk">
-      <h2>🎁 Poukazy z webu k vyzvednutí</h2>
-      <p class="muted small" style="margin-top:-4px">Zaplacené online poukazy bez fyzického čísla – při vyzvednutí zapiš číslo z předtištěného poukazu.</p>
+      <h2>🎁 Poukazy k vyzvednutí na prodejně</h2>
+      <p class="muted small" style="margin-top:-4px">Najdi zákazníka, zkontroluj, co si objednal, na předtištěný poukaz napiš <b>číslo objednávky</b>, vyber peníze a klepni na <b>Vydán</b>. Tím je poukaz aktivní.</p>
       <?php if (!$pouk): ?><p class="muted">Žádné čekající poukazy.</p><?php else: ?>
         <div class="field"><input id="pdHledat" type="search" autocomplete="off" placeholder="🔍 hledat: číslo objednávky (VS), jméno, příjmení, telefon"></div>
         <p class="muted" id="pdNic" hidden>Nic nenalezeno.</p>
         <?php foreach ($pouk as $i => $p): $cObj = poukaz_cislo_obj($p); ?>
           <div class="pd-radek<?= $i >= 2 ? ' pd-dalsi' : '' ?>" data-cislo="<?= h($cObj) ?>" data-hledat="<?= h(mb_strtolower($cObj . ' ' . $p['kod'] . ' ' . ($p['objednal_jmeno'] ?? '') . ' ' . ($p['pro_koho'] ?? '') . ' ' . ($p['od_koho'] ?? '') . ' ' . ($p['objednal_tel'] ?? '') . ' ' . ($p['objednal_email'] ?? ''))) ?>">
-            <div class="pd-info"><span class="pd-obj">č. <?= h($cObj) ?></span> <b><?= h($p['kod']) ?></b> · <?= (int)$p['hodnota'] > 0 ? kc($p['hodnota']) : h((string)($p['sluzba_text'] ?? '')) ?><br>
-              <span class="muted small"><?= ($p['pro_koho'] ?? '') ? 'pro ' . h($p['pro_koho']) . ' · ' : '' ?><?= ($p['objednal_jmeno'] ?? '') ? h($p['objednal_jmeno']) . ' ' : '' ?><?= h((string)($p['objednal_tel'] ?? '')) ?></span></div>
-            <form method="post" class="pd-cislo"><?= csrf_pole() ?><input type="hidden" name="akce" value="zapsat_cislo"><input type="hidden" name="poukaz_id" value="<?= (int)$p['id'] ?>">
-              <input name="cislo" inputmode="numeric" autocomplete="off" placeholder="číslo poukazu" required><button class="btn">Uložit</button></form>
+            <?php $popisP = trim((string)($p['sluzba_text'] ?? '')) !== '' ? $p['sluzba_text'] . ' (' . kc($p['hodnota']) . ')' : 'na částku ' . kc($p['hodnota']); $nezapl = $p['stav'] === 'objednano'; ?>
+            <div class="pd-info"><span class="pd-obj">č. <?= h($cObj) ?></span> <b><?= h($p['objednal_jmeno'] ?: '—') ?></b><?php if (trim((string)($p['objednal_tel'] ?? '')) !== ''): ?> · <a href="tel:<?= h($p['objednal_tel']) ?>"><?= h($p['objednal_tel']) ?></a><?php endif ?><br>
+              <?= h($popisP) ?><br>
+              <?php if (trim((string)($p['pro_koho'] ?? '')) !== '' || trim((string)($p['od_koho'] ?? '')) !== ''): ?><span class="small"><?= trim((string)$p['pro_koho']) !== '' ? 'Pro: <b>' . h($p['pro_koho']) . '</b>' : '' ?><?= trim((string)($p['od_koho'] ?? '')) !== '' ? ' · Od: <b>' . h($p['od_koho']) . '</b>' : '' ?></span><br><?php endif ?>
+              <?php if (trim((string)($p['venovani'] ?? '')) !== ''): ?><span class="small">Přání: <?= h($p['venovani']) ?></span><br><?php endif ?>
+              <span class="pd-plat <?= $nezapl ? 'ne' : 'ano' ?>"><?= $nezapl ? '💵 vybrat hotově ' . kc($p['hodnota']) : '✓ už zaplaceno převodem' ?></span>
+              <span class="muted small"> · <?= h(datum_cz($p['vytvoreno'], false)) ?> · kód <?= h($p['kod']) ?></span></div>
+            <form method="post" class="pd-vyr" onsubmit="return confirm(<?= h(json_encode('Poukaz č. ' . $cObj . ' – ' . $popisP . ($nezapl ? "\nZákazník zaplatil " . kc($p['hodnota']) . ' hotově' : "\nUž zaplaceno převodem") . " a poukaz dostal?\n\nNa poukazu má být napsané číslo " . $cObj . '.', JSON_UNESCAPED_UNICODE)) ?>)"><?= csrf_pole() ?><input type="hidden" name="akce" value="vydat"><input type="hidden" name="poukaz_id" value="<?= (int)$p['id'] ?>">
+              <button class="btn primary">✅ Vydán</button></form>
           </div>
         <?php endforeach ?>
         <?php if (count($pouk) > 2): ?><button type="button" class="btn pd-vic"><span class="t1">▾ Zobrazit všech <?= count($pouk) ?></span><span class="t2">▴ Jen poslední 2</span></button><?php endif ?>
