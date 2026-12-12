@@ -56,6 +56,8 @@ if ($r === 'ical') { stranka_ical(); }   // kalendářový odkaz chráněný tok
 // hlasový správce (box v kanceláři): bez přihlášení, jen s klíčem v hlavičce X-Hlas-Key, jen čtení (app/hlas.php)
 if ($r === 'hlas') { stranka_hlas(); }
 // tablet v masérně: bez přihlášení, pozná se tajným tokenem místnosti (neplatný token = 403/404)
+// (odkaz s tokenem tabletu u vchodu = hodnocení recepce; má stejnou adresu kvůli aplikaci Thai Most Tablet)
+if ($r === 'tablet' && rh_je_token((string)($_GET['t'] ?? ''))) { stranka_recepce_kiosk(); exit; }
 if ($r === 'tablet') { stranka_tablet(); }
 // věrnostní karta zákazníka (QR): bez přihlášení, pozná se tajným kódem karty
 if ($r === 'karta') { stranka_karta(); }

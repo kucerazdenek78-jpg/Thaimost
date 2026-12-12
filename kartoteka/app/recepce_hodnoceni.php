@@ -1,6 +1,8 @@
 <?php
 // Hodnocení přístupu recepce na tabletu u vchodu (smajlíky v thajském stylu).
-//  - /?r=recepce_kiosk&t=<token>  … obrazovka pro tablet, bez přihlášení, chráněná tajným odkazem (token v nastavení)
+//  - /?r=tablet&t=<token>  … obrazovka pro tablet, bez přihlášení, chráněná tajným odkazem (token v nastavení). Adresa je
+//    záměrně stejná jako u tabletů v masérnách, aby ji přijala aplikace „Thai Most Tablet“ (ta bere jen odkazy s r=tablet);
+//    podle tokenu se pozná, že jde o hodnocení recepce. Funguje i starší /?r=recepce_kiosk&t=<token>.
 //  - /?r=recepce_hodnoceni        … přehled ve Správě (admin a hlavní pracovník)
 // Každé klepnutí se uloží se známkou 1–4 a datem a časem. Tabulka se založí sama při prvním použití.
 
@@ -25,6 +27,14 @@ function rh_token(bool $novy = false): string
         q('INSERT INTO nastaveni(klic,hodnota) VALUES(?,?) ON CONFLICT(klic) DO UPDATE SET hodnota=excluded.hodnota', ['recepce_kiosk_token', $t]);
     }
     return $t;
+}
+
+/** Je to platný odkaz tabletu u vchodu? (jen čte, nic nezakládá – volá se i u odkazů tabletů v masérnách) */
+function rh_je_token(string $t): bool
+{
+    if ($t === '') return false;
+    try { $ulozeny = (string)(q1("SELECT hodnota FROM nastaveni WHERE klic='recepce_kiosk_token'")['hodnota'] ?? ''); } catch (Throwable $e) { return false; }
+    return $ulozeny !== '' && hash_equals($ulozeny, $t);
 }
 
 /** Smajlík v thajském stylu: zlatá tvář s lotosovým poupětem, výraz podle známky 1–4. */
@@ -58,9 +68,8 @@ function rh_tvar(int $z): string
 /** Obrazovka pro tablet u vchodu. */
 function stranka_recepce_kiosk(): void
 {
+    if (!rh_je_token((string)($_GET['t'] ?? ''))) { http_response_code(403); exit('Neplatný odkaz. Aktuální odkaz pro tablet je ve Správě → Hodnocení recepce.'); }
     rh_db();
-    $t = (string)($_GET['t'] ?? '');
-    if ($t === '' || !hash_equals(rh_token(), $t)) { http_response_code(403); exit('Neplatný odkaz. Aktuální odkaz pro tablet je ve Správě → Hodnocení recepce.'); }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Content-Type: application/json; charset=utf-8');
@@ -207,7 +216,8 @@ function stranka_recepce_hodnoceni(array $u): void
         }
     }
     $posledni = q('SELECT * FROM hodnoceni_recepce ORDER BY cas DESC, id DESC LIMIT 100')->fetchAll();
-    $odkaz = rtrim(cfg()['url'] ?? '', '/') . '/?r=recepce_kiosk&t=' . rh_token();
+    $odkaz = rtrim(cfg()['url'] ?? '', '/') . '/?r=tablet&t=' . rh_token();
+    $apk = 'https://github.com/kucerazdenek78-jpg/thaimost/releases/latest/download/thai-most-tablet.apk';
 
     hlavicka('Hodnocení recepce', 'recepce_hodnoceni'); ?>
     <style>
@@ -302,7 +312,13 @@ function stranka_recepce_hodnoceni(array $u): void
       <div class="rh-kiosk">
         <div class="rh-qr" id="rhQr" data-qr="<?= h($odkaz) ?>"></div>
         <div style="flex:1;min-width:240px">
-          <p style="margin-top:0">Na tabletu otevřete tento odkaz (nebo naskenujte QR kód) a nechte stránku otevřenou na celou obrazovku. Přihlášení není potřeba.</p>
+          <p style="margin-top:0"><b>S aplikací (stejná jako na tabletech v masérnách):</b></p>
+          <ol style="margin:.2em 0 .8em;padding-left:1.3em">
+            <li>Na tabletu nainstalujte aplikaci <a href="<?= h($apk) ?>">Thai Most Tablet (APK)</a> – stejný odkaz i s QR kódem je v Tým → Masérny a tablety.</li>
+            <li>Fotoaparátem tabletu naskenujte tento QR kód a zvolte otevření v aplikaci <b>Thai Most Tablet</b>.</li>
+            <li>Aplikace si odkaz zapamatuje, běží na celou obrazovku, nezhasíná a po zapnutí naběhne sama.</li>
+          </ol>
+          <p><b>Bez aplikace:</b> stejný odkaz otevřete v prohlížeči tabletu a nechte stránku otevřenou. Přihlášení není potřeba.</p>
           <input readonly value="<?= h($odkaz) ?>" onclick="this.select()">
           <p><a class="btn" href="<?= h($odkaz) ?>" target="_blank" rel="noopener">Otevřít obrazovku hodnocení →</a></p>
           <div class="rh-ukazka"><?php foreach (RH_ZNAMKY as $z => $nz) echo rh_tvar($z); ?></div>
