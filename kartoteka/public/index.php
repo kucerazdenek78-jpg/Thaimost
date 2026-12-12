@@ -76,7 +76,11 @@ if ($r === 'tablet_api') {
 }
 if ($r === 'logout') { session_start_safe(); trvale_prihlaseni_zrus(); session_destroy(); presmeruj('/?r=login'); }
 // Prodejna: režim „čtečka“ na recepci bez přihlášení, chráněný jen PINem (nastaví admin ve Správě → Aplikace)
-if ($r === 'prodejna') { stranka_prodejna(); exit; }
+if ($r === 'prodejna') {
+    // i když je otevřená jen Prodejna (bez kartotéky), mají se kontakty do telefonu dosynchronizovat (nejvýš 1× za 5 min, po odeslání stránky)
+    try { if (uzivatel() || prodejna_odemceno((string)nastaveni('prodejna_pin', ''))) gk_priprav_tik(); } catch (Throwable $e) {}
+    stranka_prodejna(); exit;
+}
 // tablet u vchodu s hodnocením recepce: bez přihlášení, chráněný tajným odkazem (Správa → Hodnocení recepce)
 if ($r === 'recepce_kiosk') { stranka_recepce_kiosk(); exit; }
 // manifest instalovatelné aplikace (Android/PC: Chrome → Nainstalovat aplikaci). Otevírá se rovnou na hlavní kartotéku

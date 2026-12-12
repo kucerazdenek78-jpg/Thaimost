@@ -263,7 +263,7 @@ function stranka_prodejna(): void
 
     <section class="pd-blok pd-panel" data-panel="pouk">
       <h2>🎁 Poukazy k vyzvednutí na prodejně</h2>
-      <p class="muted small" style="margin-top:-4px">Najdi zákazníka, zkontroluj, co si objednal, na předtištěný poukaz napiš <b>číslo objednávky</b>, vyber peníze a klepni na <b>Vydán</b>. Tím je poukaz aktivní.</p>
+      <p class="muted small" style="margin-top:-4px">Najdi zákazníka, zkontroluj, co si objednal, na předtištěný poukaz napiš <b>číslo objednávky</b>, vyber peníze a klepni na <b>Vydán a zaplacen</b>. Tím je poukaz aktivní.</p>
       <?php if (!$pouk): ?><p class="muted">Žádné čekající poukazy.</p><?php else: ?>
         <div class="field"><input id="pdHledat" type="search" autocomplete="off" placeholder="🔍 hledat: číslo objednávky (VS), jméno, příjmení, telefon"></div>
         <p class="muted" id="pdNic" hidden>Nic nenalezeno.</p>
@@ -277,7 +277,7 @@ function stranka_prodejna(): void
               <span class="pd-plat <?= $nezapl ? 'ne' : 'ano' ?>"><?= $nezapl ? '💵 vybrat hotově ' . kc($p['hodnota']) : '✓ už zaplaceno převodem' ?></span>
               <span class="muted small"> · <?= h(datum_cz($p['vytvoreno'], false)) ?> · kód <?= h($p['kod']) ?></span></div>
             <form method="post" class="pd-vyr" onsubmit="return confirm(<?= h(json_encode('Poukaz č. ' . $cObj . ' – ' . $popisP . ($nezapl ? "\nZákazník zaplatil " . kc($p['hodnota']) . ' hotově' : "\nUž zaplaceno převodem") . " a poukaz dostal?\n\nNa poukazu má být napsané číslo " . $cObj . '.', JSON_UNESCAPED_UNICODE)) ?>)"><?= csrf_pole() ?><input type="hidden" name="akce" value="vydat"><input type="hidden" name="poukaz_id" value="<?= (int)$p['id'] ?>">
-              <button class="btn primary">✅ Vydán</button></form>
+              <button class="btn primary"><?= $nezapl ? '✅ Vydán a zaplacen' : '✅ Vydán' ?></button></form>
           </div>
         <?php endforeach ?>
         <?php if (count($pouk) > 2): ?><button type="button" class="btn pd-vic"><span class="t1">▾ Zobrazit všech <?= count($pouk) ?></span><span class="t2">▴ Jen poslední 2</span></button><?php endif ?>

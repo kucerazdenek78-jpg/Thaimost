@@ -31,6 +31,7 @@ const GK_ZNACKY = [                    // pořadí = pořadí ve jménu kontaktu
     'nove' => ['🆕', 'nový zákazník (nejvýš 1 návštěva)'],
     'spici' => ['💤', 'spící (stálý, ale dlouho nepřišel)'],
     'poukaz' => ['🎁', 'má platný dárkový poukaz'],
+    'kupuje' => ['🛍', 'objednal / koupil dárkový poukaz (podrobnosti v poznámce kontaktu)'],
     'zdarma' => ['🎉', 'má nárok na masáž zdarma (věrnostní razítka)'],
     'volny' => ['⏱', 'vezme i volný termín'],
 ];
@@ -280,6 +281,7 @@ function gk_maserka_jmeno(?int $id): string
  *  jinak by kartotéka přejmenovala (doplnila značky) všechny osobní kontakty v telefonu. */
 function gk_zakaznici(): array
 {
+    poukazy_kupujici_do_zakazniku();   // objednatelé poukazů (i nezaplacených) patří do kontaktů taky
     return q("SELECT * FROM zakaznici WHERE zdroj <> 'vzor'
         AND (zdroj <> 'google' OR EXISTS (SELECT 1 FROM rezervace r WHERE r.zakaznik_id = zakaznici.id))
         ORDER BY prijmeni, jmeno, id")->fetchAll();
@@ -300,6 +302,8 @@ function gk_kontakt_data(array $z, string $tel, bool $masNaJmeno): array
     $znacky = [];
     foreach (['blok', 'nesp', 'staly', 'nove', 'spici'] as $k) if (in_array($k, $stitky, true)) $znacky[] = $k;
     if ($poukazy) $znacky[] = 'poukaz';
+    $koupene = zakaznik_koupene_poukazy((string)$z['telefon'], 3);
+    if (array_filter($koupene, fn($p) => in_array($p['stav'], ['objednano', 'zaplaceno', 'vydano'], true))) $znacky[] = 'kupuje';
     if ($bonus['zdarma'] > 0) $znacky[] = 'zdarma';
     if (in_array('volny', $stitky, true)) $znacky[] = 'volny';
 
@@ -332,6 +336,10 @@ function gk_kontakt_data(array $z, string $tel, bool $masNaJmeno): array
     foreach (array_slice($poukazy, 0, 3) as $p)
         $r[] = 'Poukaz: zbývá ' . kc($p['zustatek']) . (!empty($p['platnost_do']) ? ', platí do ' . gk_datum((string)$p['platnost_do']) : '');
     if (count($poukazy) > 3) $r[] = 'Poukazů je víc (' . count($poukazy) . ').';
+    foreach ($koupene as $p)
+        $r[] = 'Objednal poukaz č. ' . poukaz_cislo_obj($p) . ' (' . gk_datum((string)$p['vytvoreno']) . '): '
+            . (trim((string)$p['sluzba_text']) !== '' ? mb_substr(trim((string)$p['sluzba_text']), 0, 60) . ', ' : '') . kc($p['hodnota'])
+            . ' – ' . mb_strtolower(STAVY_POUKAZU[$p['stav']] ?? (string)$p['stav']) . (trim((string)$p['pro_koho']) !== '' ? ', pro ' . mb_substr(trim((string)$p['pro_koho']), 0, 30) : '');
     $r[] = GK_ZNACKA_KONEC;
     $note = implode("\n", $r);
 

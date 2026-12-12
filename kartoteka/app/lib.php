@@ -286,6 +286,37 @@ function zakaznik_stitky(array $z, array $st): array
 }
 
 /**
+ * Kdo si objednal poukaz (web i recepce), má být v zákaznících hned – ne až po zaplacení – aby se dostal do Google kontaktů
+ * a při hovoru bylo vidět jméno. Založí chybějící zákazníky podle telefonu objednatele (existujícím jen doplní prázdné jméno/e-mail).
+ * Zrušené a vzorové poukazy se neberou. Volá se po objednávce z webu a před každou synchronizací kontaktů. Vrací počet nově založených.
+ */
+function poukazy_kupujici_do_zakazniku(?int $jenPoukaz = null): int
+{
+    $n = 0;
+    try {
+        $rows = q("SELECT p.id, p.objednal_tel, p.objednal_jmeno, p.objednal_email, p.zdroj FROM poukazy p
+            WHERE p.zdroj <> 'vzor' AND p.stav <> 'zruseno' AND TRIM(p.objednal_tel) <> '' AND TRIM(p.objednal_jmeno) <> ''" . ($jenPoukaz ? ' AND p.id=' . (int)$jenPoukaz : '') . "
+              AND NOT EXISTS (SELECT 1 FROM zakaznici z WHERE z.telefon = p.objednal_tel AND z.jmeno <> '') ORDER BY p.id")->fetchAll();
+        foreach ($rows as $p) {
+            $tel = telefon_norm((string)$p['objednal_tel']);
+            if ($tel === '') continue;
+            $jm = preg_split('~\s+~', trim((string)$p['objednal_jmeno']), 2);
+            $byl = (bool)q1('SELECT 1 FROM zakaznici WHERE telefon=?', [$tel]);
+            zakaznik_najdi_nebo_zaloz($tel, $jm[0] ?? '', $jm[1] ?? '', filter_var($p['objednal_email'], FILTER_VALIDATE_EMAIL) ? (string)$p['objednal_email'] : '', $p['zdroj'] === 'web' ? 'web' : 'recepce');
+            if (!$byl) $n++;
+        }
+    } catch (Throwable $e) { error_log('kupující poukazů do zákazníků: ' . $e->getMessage()); }
+    return $n;
+}
+
+/** Poukazy, které si zákazník objednal/koupil (podle telefonu objednatele), nejnovější první; bez zrušených. */
+function zakaznik_koupene_poukazy(string $tel, int $limit = 3): array
+{
+    if ($tel === '') return [];
+    return q("SELECT * FROM poukazy WHERE objednal_tel=? AND zdroj<>'vzor' AND stav<>'zruseno' ORDER BY vytvoreno DESC LIMIT " . (int)$limit, [$tel])->fetchAll();
+}
+
+/**
  * Razítko za nákup poukazu: dostane ho kupující (podle telefonu objednatele; když v kartotéce není, založí se),
  * a to jednou, jakmile je poukaz zaplacený. Vrací id zákazníka nebo null.
  */

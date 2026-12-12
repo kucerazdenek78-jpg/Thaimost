@@ -233,6 +233,7 @@ function api_poukaz(): void
         [$kod, $hodnota, $hodnota, $d['sluzba'] ?? '', $platnost, $jmeno, $tel, $email, $d['komu'] ?? '', $d['od'] ?? '',
          $d['venovani'] ?? '', $d['prevzeti'] ?? '', $d['platba'] ?? '', 'Objednávka z webu. ' . ($d['poznamka'] ?? '')]);
     $pid = (int)db()->lastInsertId();
+    poukazy_kupujici_do_zakazniku($pid);   // objednatel hned mezi zákazníky → Google kontakty (při hovoru je vidět jméno)
     $cislo = poukaz_vs_recepce($pid);   // číslo poukazu = variabilní symbol platby
     $motiv = poukaz_motiv_dostupny((string)($d['motiv'] ?? '')) ? (string)$d['motiv'] : poukaz_motiv_vychozi();
     q('UPDATE poukazy SET motiv=? WHERE id=?', [$motiv, $pid]);

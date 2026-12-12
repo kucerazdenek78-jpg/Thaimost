@@ -22,9 +22,39 @@ function vypis_poukazu_spust(): void
     } catch (Throwable $e) { @file_put_contents("$dir/vypis-poukazy.json", json_encode(['chyba' => $e->getMessage()])); }
 }
 
+/** Stav synchronizace Google kontaktů pro kontrolu (bez tajných údajů): spouští se souborem data/gk-stav.req, výsledek je v data/gk-stav.json. */
+function gk_stav_spust(): void
+{
+    $dir = dirname(cfg()['db_path']);
+    $f = "$dir/gk-stav.req";
+    if (!is_file($f)) return;
+    @unlink($f);
+    try {
+        $n = [];
+        foreach (['auto', 'spojeni', 'posledni_chyba', 'posledni_sync', 'posledni_kontrola', 'posledni_vysledek', 'prvni_sync', 'auto_cas', 'ucet_overeny', 'jmeno_maserka'] as $k)
+            $n[$k] = (string)(q1('SELECT hodnota FROM google_nast WHERE klic=?', [$k])['hodnota'] ?? '');
+        if ($n['auto_cas'] !== '') $n['auto_cas'] = date('Y-m-d H:i:s', (int)$n['auto_cas']);
+        $n['pripojeno'] = (bool)q1("SELECT 1 FROM google_nast WHERE klic='refresh_token' AND hodnota<>''");
+        $c = fn($sql) => (int)(q1($sql)['n'] ?? 0);
+        $o = ['cas' => date('Y-m-d H:i:s'), 'nastaveni' => $n,
+            'zakazniku' => $c("SELECT COUNT(*) AS n FROM zakaznici WHERE zdroj<>'vzor'"),
+            'zakazniku_bez_jmena' => $c("SELECT COUNT(*) AS n FROM zakaznici WHERE zdroj<>'vzor' AND TRIM(jmeno)='' AND TRIM(prijmeni)=''"),
+            'zakazniku_podle_zdroje' => q("SELECT zdroj, COUNT(*) AS n FROM zakaznici GROUP BY zdroj")->fetchAll(PDO::FETCH_KEY_PAIR),
+            'vazeb_na_google' => $c('SELECT COUNT(*) AS n FROM google_kontakty'),
+            'vazeb_smazanych_v_google' => $c("SELECT COUNT(*) AS n FROM google_kontakty WHERE etag='smazano'"),
+            'zakazniku_bez_vazby' => $c("SELECT COUNT(*) AS n FROM zakaznici z WHERE z.zdroj NOT IN ('vzor','google') AND NOT EXISTS (SELECT 1 FROM google_kontakty g WHERE g.zakaznik_id=z.id)"),
+            'posledni_zapis_do_google' => (string)(q1('SELECT MAX(synchronizovano) AS n FROM google_kontakty')['n'] ?? ''),
+            'poukazu_s_telefonem' => $c("SELECT COUNT(*) AS n FROM poukazy WHERE zdroj<>'vzor' AND stav<>'zruseno' AND TRIM(objednal_tel)<>''"),
+            'kupujicich_poukazu_mimo_zakazniky' => $c("SELECT COUNT(DISTINCT objednal_tel) AS n FROM poukazy p WHERE zdroj<>'vzor' AND stav<>'zruseno' AND TRIM(objednal_tel)<>'' AND NOT EXISTS (SELECT 1 FROM zakaznici z WHERE z.telefon=p.objednal_tel)"),
+        ];
+        @file_put_contents("$dir/gk-stav.json", json_encode($o, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    } catch (Throwable $e) { @file_put_contents("$dir/gk-stav.json", json_encode(['chyba' => $e->getMessage()])); }
+}
+
 function aktualizace_spust(): void
 {
     try { vypis_poukazu_spust(); } catch (Throwable $e) {}
+    try { gk_stav_spust(); } catch (Throwable $e) {}
     // zadání může ležet v data/ (File Station) nebo v nasazeni-tmp/ (složka přístupná přes MCP připojení k NASu)
     $dir = dirname(cfg()['db_path']);
     $f = "$dir/aktualizace.json";
