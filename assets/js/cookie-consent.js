@@ -5,6 +5,23 @@
  * Tento skript ukáže lištu, uloží volbu do localStorage a podle ní
  * souhlas udělí (grant) nebo ponechá odvolaný (revoke).
  */
+/* Odkud návštěvník přišel (reklama na Facebooku apod.) – zapamatuje se na dobu návštěvy i na podstránkách,
+   kde neběží main.js (např. /darkove-poukazy/, kam vedla reklama). Stejná logika je v assets/js/main.js. */
+(function () {
+  try {
+    if (sessionStorage.getItem('tmZdroj')) return;
+    var q = new URLSearchParams(location.search), us = (q.get('utm_source') || '').trim(), uc = (q.get('utm_campaign') || '').trim(), z = '';
+    if (us) z = us + (uc ? ' / ' + uc : '');
+    else if (q.get('fbclid')) z = 'facebook (klik)';
+    else if (q.get('gclid')) z = 'google ads';
+    else if (document.referrer) {
+      var h = new URL(document.referrer).hostname.replace(/^www\./, '');
+      if (h && h !== location.hostname.replace(/^www\./, '')) z = h;
+    }
+    if (z) sessionStorage.setItem('tmZdroj', z.slice(0, 80));
+  } catch (e) {}
+})();
+
 (function () {
   'use strict';
 
