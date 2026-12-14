@@ -210,7 +210,7 @@ function stranka_nastaveni(array $u): void
             <label>Vánoční motiv přednastavit od<input type="date" name="vanoce_od" value="<?= date('Y') . '-' . h((string)nastaveni('vanoce_od', '11-01')) ?>"></label>
             <label>do<input type="date" name="vanoce_do" value="<?= date('Y') . '-' . h((string)nastaveni('vanoce_do', '12-24')) ?>"></label>
           </div>
-          <p class="muted small">V tomto období se na webu i v kartotéce předvybere vánoční poukaz (pokud je nahraný); vždy jde přepnout na dárkový. Teď: <b><?= h(POUKAZ_MOTIVY[poukaz_motiv_vychozi()]) ?></b>.</p>
+          <p class="muted small">V tomto období se na webu i v kartotéce předvybere vánoční poukaz (pokud je nahraný); vždy jde přepnout na dárkový. Teď: <b><?= h(poukaz_vanoce() ? 'Vánoční' : 'Dárkový') ?> (<?= h(poukaz_motiv_nazev(poukaz_motiv_vychozi())) ?>)</b>.</p>
           <button class="btn primary">Uložit</button>
         </form>
 
