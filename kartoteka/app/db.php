@@ -26,7 +26,7 @@ function q(string $sql, array $p = []): PDOStatement
 function q1(string $sql, array $p = []): ?array { $r = q($sql, $p)->fetch(); return $r ?: null; }
 function qv(string $sql, array $p = []) { $r = q($sql, $p)->fetchColumn(); return $r === false ? null : $r; }
 
-const DB_VERZE = 25;
+const DB_VERZE = 26;
 
 /** Migrace běží v jedné transakci a po získání zámku se verze ověří znovu (souběžné první požadavky). */
 function migrate(PDO $pdo): void
@@ -100,6 +100,10 @@ function migrate(PDO $pdo): void
             )");
         }
         if ($ver < 25) $pdo->exec("ALTER TABLE rezervace ADD COLUMN poukaz_kod TEXT NOT NULL DEFAULT ''");   // v25: kód(y) dárkového poukazu, který chce zákazník u žádosti z webu uplatnit
+        if ($ver < 26) {   // v26: odkud zákazník na web přišel (reklama na Facebooku, Google, …) u objednávky poukazu a žádosti o termín
+            $pdo->exec("ALTER TABLE poukazy ADD COLUMN kampan TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE rezervace ADD COLUMN kampan TEXT NOT NULL DEFAULT ''");
+        }
         $pdo->exec('PRAGMA user_version = ' . DB_VERZE);
         $pdo->exec('COMMIT');
     } catch (Throwable $e) {

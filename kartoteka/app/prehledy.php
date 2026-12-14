@@ -165,6 +165,33 @@ function stranka_prehledy(array $u): void
     </section>
 
     <section class="card">
+      <h2>📣 Odkud přišly objednávky z webu (posledních <?= $n ?> měsíců)</h2>
+      <?php
+      $zdroje = [];
+      try {
+          foreach (q("SELECT CASE WHEN TRIM(kampan)='' THEN '(nezjištěno / přímo)' ELSE kampan END AS k, COUNT(*) AS n,
+                    SUM(CASE WHEN stav IN ('zaplaceno','vydano','uplatneno','propadle') THEN 1 ELSE 0 END) AS zapl,
+                    SUM(CASE WHEN stav IN ('zaplaceno','vydano','uplatneno','propadle') THEN hodnota ELSE 0 END) AS kc, SUM(hodnota) AS kc_vse
+                FROM poukazy WHERE zdroj='web' AND stav<>'zruseno' AND vytvoreno >= ? GROUP BY k", [$od])->fetchAll() as $r) $zdroje[$r['k']] = ['p' => $r, 'z' => 0];
+          foreach (q("SELECT CASE WHEN TRIM(r.kampan)='' THEN '(nezjištěno / přímo)' ELSE r.kampan END AS k, COUNT(*) AS n
+                FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id WHERE r.zdroj='web' AND z.zdroj<>'vzor' AND r.vytvoreno >= ? GROUP BY k", [$od])->fetchAll() as $r) {
+              $zdroje[$r['k']] ??= ['p' => ['n' => 0, 'zapl' => 0, 'kc' => 0, 'kc_vse' => 0], 'z' => 0];
+              $zdroje[$r['k']]['z'] = (int)$r['n'];
+          }
+      } catch (Throwable $e) {}
+      uasort($zdroje, fn($a, $b) => [$b['p']['kc_vse'], $b['z']] <=> [$a['p']['kc_vse'], $a['z']]);
+      if (!$zdroje): ?><p class="muted">Zatím žádné objednávky z webu.</p><?php else: ?>
+      <div class="ph-tbl-wrap"><table class="tbl ph-tbl">
+        <tr><th>Odkud</th><th>Objednané poukazy</th><th>v hodnotě</th><th>z toho zaplacené</th><th>zaplaceno Kč</th><th>Žádosti o masáž</th></tr>
+        <?php foreach ($zdroje as $k => $x): ?>
+          <tr><td><?= h($k) ?></td><td><?= (int)$x['p']['n'] ?> ks</td><td><?= kc((int)$x['p']['kc_vse']) ?></td><td><?= (int)$x['p']['zapl'] ?> ks</td><td><?= kc((int)$x['p']['kc']) ?></td><td><?= (int)$x['z'] ?></td></tr>
+        <?php endforeach ?>
+      </table></div>
+      <?php endif ?>
+      <p class="muted small">Web si pamatuje, odkud návštěvník přišel, a pošle to s objednávkou. „facebook / název“ = klik na reklamu s označeným odkazem, „facebook (klik)“ = klik z Facebooku nebo Instagramu bez označení (reklama i běžný příspěvek). Měří se od 14. 12. 2026, starší objednávky jsou v řádku „nezjištěno“. Zdroj se pamatuje jen po dobu jedné návštěvy webu – kdo klikne na reklamu a objedná až jindy, spadne do „nezjištěno“.</p>
+    </section>
+
+    <section class="card">
       <h2>Tabulka po měsících</h2>
       <div class="ph-tbl-wrap">
       <table class="tbl ph-tbl">

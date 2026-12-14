@@ -1,3 +1,25 @@
+/* Odkud návštěvník přišel (pro přehled v kartotéce: které objednávky přinesla reklama). Bere se při příchodu na web
+   a pamatuje jen po dobu návštěvy (sessionStorage): značka z odkazu reklamy (utm_source / utm_campaign), jinak klik
+   z Facebooku/Instagramu (fbclid), Google Ads (gclid), nebo odkazující web. Posílá se s objednávkou poukazu a žádostí o termín. */
+(function () {
+  var z = "";
+  try { z = sessionStorage.getItem("tmZdroj") || ""; } catch (e) {}
+  if (!z) {
+    try {
+      var q = new URLSearchParams(location.search), us = (q.get("utm_source") || "").trim(), uc = (q.get("utm_campaign") || "").trim();
+      if (us) z = us + (uc ? " / " + uc : "");
+      else if (q.get("fbclid")) z = "facebook (klik)";
+      else if (q.get("gclid")) z = "google ads";
+      else if (document.referrer) {
+        var h = new URL(document.referrer).hostname.replace(/^www\./, "");
+        if (h && h !== location.hostname.replace(/^www\./, "")) z = h;
+      }
+      z = z.slice(0, 80);
+      if (z) sessionStorage.setItem("tmZdroj", z);
+    } catch (e) {}
+  }
+  window.TM_ZDROJ = z;
+})();
 (function () {
   const D = window.THAI, V = window.Voucher, T = window.T, TK = window.TK, $ = s => document.querySelector(s);
   const LOTUS = '<svg viewBox="0 0 120 80"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M60 70 C52 52 52 30 60 10 C68 30 68 52 60 70Z"/><path d="M60 70 C46 60 36 44 34 26 C48 32 58 48 60 70Z"/><path d="M60 70 C74 60 84 44 86 26 C72 32 62 48 60 70Z"/><path d="M60 70 C40 68 22 58 12 42 C30 42 48 52 60 70Z"/><path d="M60 70 C80 68 98 58 108 42 C90 42 72 52 60 70Z"/></g></svg>';
@@ -404,11 +426,13 @@
       jmeno: $("#jmeno").value.trim(), telefon: $("#tel").value.trim(), email: $("#mail").value.trim(),
       hodnota: cena(), sluzba: d.typ === "sluzba" ? d.sluzba + " (" + d.varianta + ")" : "",
       komu: d.komu, od: d.od, venovani: d.venovani, motiv: d.motiv, prevzeti: PREVZETI_CS[prevzeti] || "",
-      platba: PLATBA_CS[platba] || "", poznamka, cislo: vs, gdpr: 1,
+      platba: PLATBA_CS[platba] || "", poznamka, cislo: vs, gdpr: 1, zdroj: window.TM_ZDROJ || "",
       web: $("#web") ? $("#web").value : ""
     };
     window.ThaiApi.post("/api/poukaz", payload).then(r => {
       if (!r.ok) throw new Error(r.chyba || "chyba");
+      /* Meta Pixel: odeslaná objednávka poukazu (odejde jen se souhlasem návštěvníka s měřením) */
+      try { if (window.fbq) fbq("track", "Purchase", { value: payload.hodnota, currency: "CZK", content_name: "Darkovy poukaz", content_type: "product" }); } catch (e) {}
       if (r.cislo) { vs = String(r.cislo); textZak = souhrn(LO); }
       const qr = qrBlok(r);
       /* převodem + e-mailem: poukaz přijde sám po připsání platby; osobně: vyzvednout a zaplatit hotově na recepci */
@@ -489,7 +513,7 @@
       varianta_id: sel.value, den: den.value, okno: $("#bOkno").value, atmosfera: ($("#bAtm") || {}).value || "",
       jmeno: $("#bJmeno").value.trim(), prijmeni: $("#bPrijmeni").value.trim(), telefon: $("#bTel").value.trim(),
       email: $("#bMail").value.trim(), poznamka: ($("#bPozn").value.trim() + (JAZYK ? " [" + JAZYK + "]" : "")).trim(),
-      poukaz: (($("#bPoukaz") || {}).value || "").trim(), gdpr: 1, web: $("#bWeb").value
+      poukaz: (($("#bPoukaz") || {}).value || "").trim(), gdpr: 1, zdroj: window.TM_ZDROJ || "", web: $("#bWeb").value
     };
     const prijato = () => { form.querySelectorAll(".step").forEach(x => x.style.display = "none");
       hotovo(`<span class="eyebrow">${window.Voucher.esc(T("Přijato"))}</span><h3>${window.Voucher.esc(T("Děkujeme, ozveme se vám"))}</h3>
@@ -514,6 +538,7 @@
       }).then(r => r.ok).catch(() => false);
     };
     window.ThaiApi.post("/api/zajem", data).then(r => {
+      try { if (r && r.ok && window.fbq) fbq("track", "Lead", { content_name: "Zadost o termin" }); } catch (e) {}
       if (!r.ok) throw new Error(r.chyba || "chyba");
       prijato();
     }).catch(ex => {

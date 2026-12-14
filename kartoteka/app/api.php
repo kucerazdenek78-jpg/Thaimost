@@ -110,6 +110,7 @@ function api_zajem(): void
     q("INSERT INTO rezervace(zakaznik_id,varianta_id,stav,zdroj,preferovano,poznamka_zakaznik,cena,atmosfera,poukaz_kod)
        VALUES(?,?,'zadost','web',?,?,?,?,?)", [$zid, $var, $pref, $d['poznamka'] ?? '', $v['cena'], $atm, $poukaz_kod]);
     $rid = (int)db()->lastInsertId();
+    try { if (($k = api_kampan($d)) !== '') q('UPDATE rezervace SET kampan=? WHERE id=?', [$k, $rid]); } catch (Throwable $e) {}
 
     $kdo = "$jmeno $prijmeni, " . telefon_cz($tel) . ($email ? ", $email" : '');
     $txtSalon = "Nová žádost z webu:\n\n$kdo\n$v[nazev] – $v[popis]\nKdy by se hodilo: $pref\n"
@@ -204,6 +205,14 @@ function api_push_test(): void
     api_odpoved(['ok' => true, 'poslano' => $n]);
 }
 
+/** Odkud návštěvník na web přišel (posílá web: značka z odkazu reklamy, klik z Facebooku, Google, odkazující web). Jen krátký čistý text. */
+function api_kampan(array $d): string
+{
+    $k = is_string($d['zdroj'] ?? null) ? $d['zdroj'] : '';
+    $k = trim(preg_replace('~[^\p{L}\p{N} ._/()+-]+~u', ' ', $k));
+    return mb_substr(preg_replace('~\s+~u', ' ', $k), 0, 80);
+}
+
 /** Objednávka dárkového poukazu z webu. */
 function api_poukaz(): void
 {
@@ -233,6 +242,7 @@ function api_poukaz(): void
         [$kod, $hodnota, $hodnota, $d['sluzba'] ?? '', $platnost, $jmeno, $tel, $email, $d['komu'] ?? '', $d['od'] ?? '',
          $d['venovani'] ?? '', $d['prevzeti'] ?? '', $d['platba'] ?? '', 'Objednávka z webu. ' . ($d['poznamka'] ?? '')]);
     $pid = (int)db()->lastInsertId();
+    try { if (($k = api_kampan($d)) !== '') q('UPDATE poukazy SET kampan=? WHERE id=?', [$k, $pid]); } catch (Throwable $e) {}   // odkud přišel (reklama…) – nikdy neshodí objednávku
     poukazy_kupujici_do_zakazniku($pid);   // objednatel hned mezi zákazníky → Google kontakty (při hovoru je vidět jméno)
     $cislo = poukaz_vs_recepce($pid);   // číslo poukazu = variabilní symbol platby
     $motiv = poukaz_motiv_dostupny((string)($d['motiv'] ?? '')) ? (string)$d['motiv'] : poukaz_motiv_vychozi();
