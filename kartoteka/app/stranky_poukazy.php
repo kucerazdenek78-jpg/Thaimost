@@ -36,11 +36,13 @@ function stranka_poukazy(array $u): void
       <a href="/?r=poukazy&f=<?= $k ?>"<?= $f === $k ? ' class="on"' : '' ?>><?= $t ?></a> · <?php endforeach ?></p>
     <?php if ($f === 'bezcisla'): ?><p class="muted small">Poukazy k vyzvednutí na prodejně (<?= count($rows) ?>) – z recepce i z webu – které ještě nemají vyplněné 4místné číslo předtištěného poukazu (🏠). Klikni na poukaz a číslo doplň, nebo vytiskni seznam a doplň ručně do sloupce vpravo.</p><?php endif ?>
     <table class="tbl">
-      <tr><th>Kód</th><th>Stav</th><th>Hodnota</th><th>Zůstatek</th><th>Pro</th><th>Objednal</th><th>Platnost</th><th>Vytvořeno</th><?php if ($f === 'bezcisla'): ?><th>Doplnit číslo</th><?php endif ?></tr>
+      <tr><th>Kód</th><th>Stav</th><th>Platba</th><th>Hodnota</th><th>Zůstatek</th><th>Pro</th><th>Objednal</th><th>Platnost</th><th>Vytvořeno</th><?php if ($f === 'bezcisla'): ?><th>Doplnit číslo</th><?php endif ?></tr>
       <?php foreach ($rows as $pk): ?>
         <tr onclick="location='/?r=poukaz&id=<?= $pk['id'] ?>'">
           <td><a href="/?r=poukaz&id=<?= $pk['id'] ?>"><?= h($pk['kod']) ?></a><?= ($pk['motiv'] ?? '') === 'vanocni' ? ' 🎄' : '' ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><b class="small">obj. č. <?= h(poukaz_cislo_obj($pk)) ?></b><?php endif ?><?php if (trim((string)($pk['cislo_tisteny'] ?? '')) !== ''): ?><br><span class="muted small">🏠 č. <?= h($pk['cislo_tisteny']) ?></span><?php endif ?></td>
           <td><span class="stav p-<?= h($pk['stav']) ?>"><?= h(STAVY_POUKAZU[$pk['stav']]) ?></span></td>
+          <?php $plt = mb_strtolower((string)($pk['platba'] ?? '')); $pltTxt = str_contains($plt, 'převod') ? '🏦 převodem' : (str_contains($plt, 'hotov') ? '💵 hotově' : (trim($plt) !== '' ? h($pk['platba']) : '—')); ?>
+          <td style="white-space:nowrap"><?= $pltTxt ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><span class="muted small"><?= poukaz_chce_email($pk) ? 'e-mailem' : 'osobně v salonu' ?></span><?php endif ?></td>
           <td><?= h($pk['sluzba_text'] ?: kc($pk['hodnota'])) ?></td>
           <td><?= kc($pk['zustatek']) ?></td>
           <td><?= h($pk['pro_koho']) ?></td>
