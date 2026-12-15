@@ -29,7 +29,6 @@ window.THAI_I18N.de = {
  "Cena": "Preis",
  "Pro": "Bestimmt für",
  "Od": "Von wem",
- "Přání": "Nachricht",
  "Objednatel": "Ihre Daten",
  "Telefon": "Telefon",
  "E-mail": "E-Mail",

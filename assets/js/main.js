@@ -275,7 +275,7 @@
     return {
       typ: st.typ, hodnota: st.hodnota,
       sluzba: s.nazev, varianta: s.ceny[st.varIdx][0],
-      komu: $("#komu").value.trim(), od: $("#od").value.trim(), venovani: $("#venovani").value.trim(),
+      komu: $("#komu").value.trim(), od: $("#od").value.trim(), venovani: "",   /* pole Přání bylo z formuláře odstraněno (15. 12. 2026) – lidi mátlo */
       platnost: platnostDo(),
       motiv: email ? st.motiv : st.predtisteny,
       pozadi: email ? vzhledObr(st.motiv) : (PL.predtistene[st.predtisteny] || "")
@@ -306,7 +306,7 @@
   $("#vlastni").addEventListener("input", e => { st.hodnota = Math.max(0, Math.round(+e.target.value || 0)); update(); });
   $("#selSluzba").addEventListener("change", e => { st.sluzbaId = e.target.value; fillVar(); update(); });
   $("#selVar").addEventListener("change", e => { st.varIdx = +e.target.value; update(); });
-  ["#komu", "#od", "#venovani"].forEach(id => $(id).addEventListener("input", update));
+  ["#komu", "#od"].forEach(id => $(id).addEventListener("input", update));
 
   /* výchozí předání + první vykreslení pickeru i náhledu – nezávisle na kartotéce (API) */
   nastavDoruceni((document.querySelector('input[name="doruceni"]:checked') || {}).value || "email");
@@ -353,7 +353,7 @@
         t("Cena") + ": " + m(cena()),
         t("Pro") + ": " + (d.komu || "-"),
         t("Od") + ": " + (d.od || "-"),
-        t("Přání") + ": " + (d.venovani || "-"), "",
+        "",
         t("Objednatel") + ": " + $("#jmeno").value.trim(),
         t("Telefon") + ": " + $("#tel").value.trim(),
         t("E-mail") + ": " + ($("#mail").value.trim() || "-"),

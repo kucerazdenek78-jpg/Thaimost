@@ -29,7 +29,6 @@ window.THAI_I18N.en = {
  "Cena": "Price",
  "Pro": "Intended for",
  "Od": "From whom",
- "Přání": "Message",
  "Objednatel": "Your details",
  "Telefon": "Telephone",
  "E-mail": "Email",
