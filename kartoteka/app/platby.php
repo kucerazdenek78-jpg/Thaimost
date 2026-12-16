@@ -168,6 +168,9 @@ function platby_uloz_zpravu(string $raw, string $klic): bool
     if ($overeny === false) return false;                          // jiný odesílatel než banka – nezajímá nás
     $p = platby_rozpoznej($predmet . "\n" . $m['text']);
     if ($p['castka'] === null && $overeny === null) return false;   // bez nastavené banky bereme jen zprávy s částkou
+    // avízo k účtu, který nepatří žádné uložené firmě (např. soukromý účet ve stejné schránce), se přeskočí;
+    // příchozí platby se berou jen na účty ze Správa → Doklady → Firmy a účty. Bez uložených firem nebo bez účtu v avízu se bere vše.
+    if ($p['castka'] !== null && $p['castka'] > 0 && $p['na_ucet'] !== '' && function_exists('doklad_firmy') && doklad_firmy() && !doklad_firma_uctu($p['na_ucet'])) return false;
     $stav = $p['castka'] === null ? 'nerozpoznano' : ($p['castka'] < 0 ? 'odchozi' : 'nova');
     q('INSERT INTO platby(msg_id,prijato,odesilatel,predmet,castka_hal,vs,protistrana,zprava,text,overeny,stav,na_ucet) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         [$id, date('Y-m-d H:i:s', $ts), mb_substr($from, 0, 200), mb_substr($predmet, 0, 200), $p['castka'], $p['vs'], $p['protistrana'], $p['zprava'],
