@@ -59,7 +59,7 @@ function platby_stav_spust(): void
     if (!is_file($f)) return;
     @unlink($f);
     try {
-        $od = date('Y-m-d', strtotime('-40 days'));
+        $od = date('Y-m-d', strtotime('-3 days'));
         $n = [];
         foreach (['platby.auto', 'platby.tik', 'platby.posledni_uid', 'platby.uidvalidity', 'platby.interval', 'platby.odesilatel', 'platby.posledni_chyba', 'platby.posledni_nacteni'] as $k)
             $n[$k] = (string)(q1('SELECT hodnota FROM posta_nast WHERE klic=?', [$k])['hodnota'] ?? '');
@@ -71,6 +71,8 @@ function platby_stav_spust(): void
             'platby' => q("SELECT id, prijato, odesilatel, predmet, castka_hal, vs, protistrana, zprava, overeny, stav, navrh_poukaz_id, navrh_typ, poukaz_id, sparoval, sparovano, vytvoreno
                            FROM platby WHERE prijato >= ? OR vytvoreno >= ? ORDER BY id", [$od, $od])->fetchAll(PDO::FETCH_ASSOC),
             'emaily' => q("SELECT id, komu, predmet, stav, chyba, vytvoreno, odeslano, ucet, priloha_nazev FROM emaily WHERE vytvoreno >= ? AND (predmet LIKE '%oukaz%' OR predmet LIKE '%latb%') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
+            'ukazka' => q("SELECT id, prijato, predmet, text FROM platby WHERE castka_hal > 0 ORDER BY id DESC LIMIT 2")->fetchAll(PDO::FETCH_ASSOC),
+            'ucet' => (string)nastaveni('platba_ucet', ''),
             'log' => q("SELECT cas, kdo, akce, detail FROM log WHERE cas >= ? AND (akce LIKE '%platb%' OR akce LIKE '%poukaz%') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
         ];
         @file_put_contents("$dir/platby-stav.json", json_encode($o, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE));
