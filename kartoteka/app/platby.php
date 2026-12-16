@@ -83,7 +83,11 @@ function platby_odesilatel_ok(string $from): ?bool
 // ---------- Načtení avíz ze schránky ----------
 
 /** Projde nové zprávy ve schránce plateb, uloží avíza a spáruje je. Vrací ['ok','nove','chyba']. */
-function platby_nacti(): array
+/**
+ * Načte nová avíza ze schránky. $zpetDni > 0 = kontrolní průchod: projde zprávy za posledních N dní znovu bez ohledu na to,
+ * kam až se už dočetlo (avízo, které se při běžném načtení nepodařilo stáhnout, se tak doplní; uložená avíza se poznají podle Message-ID).
+ */
+function platby_nacti(int $zpetDni = 0): array
 {
     $c = platby_ucet();
     if (!platby_nastaveno()) return ['ok' => false, 'nove' => 0, 'chyba' => 'Schránka pro platby není nastavená (Správa → Pošta).'];
@@ -93,8 +97,8 @@ function platby_nacti(): array
         $cmd = $spoj[1];
         $ex = $cmd('EXAMINE INBOX');                                 // jen čtení – nic se neoznačí jako přečtené
         $uv = preg_match('~UIDVALIDITY (\d+)~', $ex, $m) ? $m[1] : '0';
-        $posl = posta_n('platby.uidvalidity') === $uv ? (int)posta_n('platby.posledni_uid', '0') : 0;
-        $zaklad = $posl > 0 ? 'UID SEARCH UID ' . ($posl + 1) . ':*' : 'UID SEARCH SINCE ' . date('j-M-Y', strtotime('-60 days'));
+        $posl = $zpetDni > 0 ? 0 : (posta_n('platby.uidvalidity') === $uv ? (int)posta_n('platby.posledni_uid', '0') : 0);
+        $zaklad = $posl > 0 ? 'UID SEARCH UID ' . ($posl + 1) . ':*' : 'UID SEARCH SINCE ' . date('j-M-Y', strtotime('-' . ($zpetDni > 0 ? $zpetDni : 60) . ' days'));
         $cisla = fn(string $o) => preg_match('~\* SEARCH([\d ]*)~', $o, $m) ? array_map('intval', array_filter(explode(' ', trim($m[1])), 'strlen')) : [];
         // jen zprávy od banky (když je adresa vyplněná) – v osobní schránce se nestahuje ostatní pošta.
         // Některé servery (Centrum.cz) hledání podle odesílatele neumí – pak se odesílatel zjistí z hlaviček.
@@ -110,7 +114,7 @@ function platby_nacti(): array
         if ($uids === null) $uids = $cisla($cmd($zaklad));
         $uids = array_values(array_filter($uids, fn($u) => $u > $posl));
         sort($uids);
-        $davka = array_slice($uids, 0, $podleHlavicek ? 400 : 100);   // po dávkách, ať jedno načtení netrvá dlouho
+        $davka = array_slice($uids, 0, ($podleHlavicek || $zpetDni > 0) ? 400 : 100);   // po dávkách, ať jedno načtení netrvá dlouho
         $nacist = $davka;
         if ($podleHlavicek && $davka) {
             $nacist = [];
@@ -121,6 +125,15 @@ function platby_nacti(): array
             }
             sort($nacist);
         }
+        if ($zpetDni > 0 && $nacist) {   // kontrolní průchod: těla se stahují jen u zpráv, které ještě uložené nejsou
+            $zname = [];
+            foreach (array_chunk($nacist, 100) as $kus) {
+                $f = $cmd('UID FETCH ' . implode(',', $kus) . ' (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])');
+                foreach (preg_split('~^\* \d+ FETCH ~m', $f) as $blok)
+                    if (preg_match('~UID (\d+)~', $blok, $m) && preg_match('~^Message-ID:\s*(\S+)~im', $blok, $mi) && qv('SELECT 1 FROM platby WHERE msg_id=?', [trim($mi[1])])) $zname[(int)$m[1]] = 1;
+            }
+            $nacist = array_values(array_filter($nacist, fn($u) => !isset($zname[$u])));
+        }
         $chybne = 0;
         foreach ($nacist as $uid) {
             $f = $cmd("UID FETCH $uid (BODY.PEEK[]<0.300000>)");
@@ -129,15 +142,17 @@ function platby_nacti(): array
             try { if ($raw !== '' && platby_uloz_zpravu($raw, "$uv:$uid")) $nove++; }
             catch (Throwable $e) { $chybne++; error_log("platby: zpráva UID $uid: " . $e->getMessage()); }
         }
-        if ($davka) posta_uloz('platby.posledni_uid', (string)max($davka));
-        posta_uloz('platby.uidvalidity', $uv);
+        if ($zpetDni === 0) {
+            if ($davka) posta_uloz('platby.posledni_uid', (string)max($davka));
+            posta_uloz('platby.uidvalidity', $uv);
+        }
         imap_odhlas($spoj);
         $r = ['ok' => true, 'nove' => $nove, 'chyba' => $chybne ? "$chybne zpráv se nepodařilo přečíst (přeskočeny)." : ''];
     } catch (Throwable $e) {
         $r = ['ok' => false, 'nove' => $nove, 'chyba' => mb_substr($e->getMessage(), 0, 200)];
     }
-    posta_uloz('platby.stav', json_encode($r + ['cas' => nyni()], JSON_UNESCAPED_UNICODE));
-    return $r;
+    if ($zpetDni === 0) posta_uloz('platby.stav', json_encode($r + ['cas' => nyni()], JSON_UNESCAPED_UNICODE));
+    return $r + ['prosel' => isset($nacist) ? count($nacist) : 0];
 }
 
 /** Uloží jednu zprávu jako avízo (jen pokud jde o platbu nebo je od banky). Vrací true, když přibyl nový záznam. */
@@ -260,6 +275,8 @@ function platby_priprav_tik(): void
         @flush();
         if (session_status() === PHP_SESSION_ACTIVE) @session_write_close();
         try { platby_nacti(); } catch (Throwable $e) { error_log('platby: ' . $e->getMessage()); }
+        // jednou denně kontrolní průchod posledních 3 dnů – doplní avízo, které se při běžném načtení nepodařilo stáhnout
+        try { if (posta_n('platby.kontrola_den') !== date('Y-m-d')) { posta_uloz('platby.kontrola_den', date('Y-m-d')); platby_nacti(3); } } catch (Throwable $e) { error_log('platby kontrola: ' . $e->getMessage()); }
     });
 }
 

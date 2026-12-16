@@ -161,8 +161,24 @@ function zaplaceno_spust(): void
     @file_put_contents("$dir/zaplaceno.json", json_encode($vysl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 }
 
+/** Kontrolní průchod schránky plateb za posledních N dní (N = obsah souboru data/platby-zpetne.req), výsledek v data/platby-zpetne.json. */
+function platby_zpetne_spust(): void
+{
+    $dir = dirname(cfg()['db_path']);
+    $f = "$dir/platby-zpetne.req";
+    if (!is_file($f)) return;
+    $dni = max(1, min(60, (int)trim((string)@file_get_contents($f)) ?: 3));
+    @unlink($f);
+    $pred = (int)(q1('SELECT MAX(id) AS n FROM platby')['n'] ?? 0);
+    try { $r = platby_nacti($dni); } catch (Throwable $e) { $r = ['chyba' => $e->getMessage()]; }
+    $r['nova_avisa'] = q('SELECT id, prijato, castka_hal, vs, stav, poukaz_id, na_ucet, protistrana FROM platby WHERE id > ? ORDER BY id', [$pred])->fetchAll(PDO::FETCH_ASSOC);
+    $r['doklady'] = q('SELECT d.cislo, d.vs, d.castka_hal, d.odeslano FROM doklady d JOIN platby p ON p.id=d.platba_id WHERE p.id > ?', [$pred])->fetchAll(PDO::FETCH_ASSOC);
+    @file_put_contents("$dir/platby-zpetne.json", json_encode(['cas' => date('Y-m-d H:i:s'), 'dni' => $dni] + $r, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+}
+
 function aktualizace_spust(): void
 {
+    try { platby_zpetne_spust(); } catch (Throwable $e) {}
     try { zaplaceno_spust(); } catch (Throwable $e) {}
     try { omluva_spust(); } catch (Throwable $e) {}
     try { platby_stav_spust(); } catch (Throwable $e) {}
