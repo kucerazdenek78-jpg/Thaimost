@@ -193,8 +193,38 @@ function platby_zpetne_spust(): void
     @file_put_contents("$dir/platby-zpetne.json", json_encode(['cas' => date('Y-m-d H:i:s'), 'dni' => $dni] + $r, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 }
 
+/** Ukázka e-mailu s dokladem pro salon: soubor data/doklad-ukazka.req (obsah = číslo dokladu, prázdné = poslední). Pošle přesně ten e-mail,
+ *  který dostává zákazník, ale jen na adresy pro upozornění (Správa → Pošta), s předmětem „UKÁZKA“. Zákazníkovi nejde nic. */
+function doklad_ukazka_spust(): void
+{
+    $dir = dirname(cfg()['db_path']);
+    $f = "$dir/doklad-ukazka.req";
+    if (!is_file($f)) return;
+    $c = trim((string)@file_get_contents($f));
+    @unlink($f);
+    $v = ['cas' => date('Y-m-d H:i:s')];
+    try {
+        $d = $c !== '' ? q1('SELECT * FROM doklady WHERE cislo=?', [$c]) : q1('SELECT * FROM doklady ORDER BY id DESC LIMIT 1');
+        if (!$d) $v['chyba'] = 'doklad nenalezen';
+        else {
+            $pdf = doklady_pdf([$d]);
+            $txt = "(UKÁZKA pro salon – takto vypadá e-mail, který dostal zákazník $d[odberatel_email].)\n\n"
+                . "Dobrý den,\n\nv příloze posíláme doklad o zaplacení č. $d[cislo] – " . $d['popis'] . ', ' . doklad_kc((int)$d['castka_hal']) . ".\n\n"
+                . "Děkujeme.\nThajské masáže Most\nSNP 2654/26, 434 01 Most\n+420 778 429 329 · salon@thaimost.cz · www.thaimost.cz\n";
+            $v['doklad'] = $d['cislo']; $v['komu'] = [];
+            foreach (posta_upozorneni() as $adr) {
+                $eid = posli_email($adr, 'UKÁZKA: Thai Most – doklad o zaplacení č. ' . $d['cislo'], $txt, ['nazev' => doklad_soubor($d), 'mime' => 'application/pdf', 'obsah' => $pdf], 'interni');
+                $r = $eid ? q1('SELECT stav, chyba FROM emaily WHERE id=?', [$eid]) : null;
+                $v['komu'][] = ['adresa' => $adr, 'stav' => $r['stav'] ?? '', 'chyba' => $r['chyba'] ?? ''];
+            }
+        }
+    } catch (Throwable $e) { $v['chyba'] = $e->getMessage(); }
+    @file_put_contents("$dir/doklad-ukazka.json", json_encode($v, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+}
+
 function aktualizace_spust(): void
 {
+    try { doklad_ukazka_spust(); } catch (Throwable $e) {}
     try { platby_zpetne_spust(); } catch (Throwable $e) {}
     try { zaplaceno_spust(); } catch (Throwable $e) {}
     try { omluva_spust(); } catch (Throwable $e) {}
