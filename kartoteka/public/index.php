@@ -31,6 +31,7 @@ require $root . '/app/prehled.php';
 require $root . '/app/google_kontakty.php';
 require $root . '/app/recepce_hodnoceni.php';   // hodnocení recepce na tabletu u vchodu + přehled ve Správě
 require $root . '/app/prehledy.php';   // Správa → Přehledy (měsíční čísla a grafy)
+require $root . '/app/doklady.php';   // Správa → Doklady (doklady o přijaté platbě za poukazy, firmy a účty)
 require $root . '/app/konkurence.php';   // Správa → Konkurence (týdenní srovnání cen a hodnocení, e-mail salonu)
 require $root . '/app/hlas.php';   // hlasový správce (box v kanceláři) – čtení s klíčem, 27. 11. 2026
 
@@ -120,7 +121,7 @@ $stranky = [
     'ai' => 'stranka_ai', 'ai_pravidla' => 'stranka_ai_pravidla', 'ai_log' => 'stranka_ai_log',
     'google' => 'stranka_google', 'google_zpet' => 'stranka_google_zpet',
     'hlas_klic' => 'stranka_hlas_klic',
-    'prehledy' => 'stranka_prehledy', 'recepce_hodnoceni' => 'stranka_recepce_hodnoceni', 'konkurence' => 'stranka_konkurence',
+    'prehledy' => 'stranka_prehledy', 'recepce_hodnoceni' => 'stranka_recepce_hodnoceni', 'konkurence' => 'stranka_konkurence', 'doklady' => 'stranka_doklady', 'doklad_pdf' => 'stranka_doklad_pdf',
 ];
 if (!isset($stranky[$r])) { http_response_code(404); $r = 'dnes'; }
 if ($r === 'poplach') gk_priprav_tik();   // automatická synchronizace Google kontaktů (po odeslání odpovědi; jen když je zapnutá a je na čase)

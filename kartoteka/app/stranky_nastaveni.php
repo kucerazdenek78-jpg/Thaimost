@@ -143,6 +143,7 @@ function stranka_nastaveni(array $u): void
     <p><a class="btn" href="/?r=aplikace">📲 Aplikace (instalace na PC, APK ke stažení, PIN Prodejny) →</a></p>
     <p><a class="btn" href="/?r=prehledy">📊 Přehledy (prodané poukazy, žádosti z webu, masáže po měsících) →</a></p>
     <p><a class="btn" href="/?r=recepce_hodnoceni">😊 Hodnocení recepce (tablet u vchodu) →</a></p>
+    <p><a class="btn" href="/?r=doklady">🧾 Doklady o zaplacení poukazů (firmy a účty, výpis pro účetní) →</a></p>
     <p><a class="btn" href="/?r=konkurence">🔎 Konkurence (ceny a hodnocení na Googlu, každé pondělí) →</a></p>
     <?php if (je_admin($u)): ?>
     <section class="card"><h2>📇 Zákazníci v telefonu (Google kontakty)</h2>

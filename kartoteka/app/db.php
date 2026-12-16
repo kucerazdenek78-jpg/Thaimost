@@ -26,7 +26,7 @@ function q(string $sql, array $p = []): PDOStatement
 function q1(string $sql, array $p = []): ?array { $r = q($sql, $p)->fetch(); return $r ?: null; }
 function qv(string $sql, array $p = []) { $r = q($sql, $p)->fetchColumn(); return $r === false ? null : $r; }
 
-const DB_VERZE = 26;
+const DB_VERZE = 27;
 
 /** Migrace běží v jedné transakci a po získání zámku se verze ověří znovu (souběžné první požadavky). */
 function migrate(PDO $pdo): void
@@ -103,6 +103,29 @@ function migrate(PDO $pdo): void
         if ($ver < 26) {   // v26: odkud zákazník na web přišel (reklama na Facebooku, Google, …) u objednávky poukazu a žádosti o termín
             $pdo->exec("ALTER TABLE poukazy ADD COLUMN kampan TEXT NOT NULL DEFAULT ''");
             $pdo->exec("ALTER TABLE rezervace ADD COLUMN kampan TEXT NOT NULL DEFAULT ''");
+        }
+        if ($ver < 27) {   // v27: doklady o přijaté platbě za poukazy – firmy k bankovním účtům, doklady, účet příjemce u platby (app/doklady.php)
+            $pdo->exec("CREATE TABLE firmy (
+                id INTEGER PRIMARY KEY, ucet TEXT NOT NULL DEFAULT '', ico TEXT NOT NULL DEFAULT '', nazev TEXT NOT NULL DEFAULT '',
+                sidlo TEXT NOT NULL DEFAULT '', dic TEXT NOT NULL DEFAULT '', platce_dph INTEGER NOT NULL DEFAULT 0,
+                rada TEXT NOT NULL DEFAULT '', poznamka TEXT NOT NULL DEFAULT '',
+                vytvoreno TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+            )");
+            $pdo->exec("CREATE TABLE doklady (
+                id INTEGER PRIMARY KEY, cislo TEXT NOT NULL UNIQUE, firma_id INTEGER NOT NULL, rok INTEGER NOT NULL, poradi INTEGER NOT NULL,
+                poukaz_id INTEGER, platba_id INTEGER, vystaveno TEXT NOT NULL, zaplaceno TEXT NOT NULL, castka_hal INTEGER NOT NULL,
+                vs TEXT NOT NULL DEFAULT '', na_ucet TEXT NOT NULL DEFAULT '', odberatel TEXT NOT NULL DEFAULT '', odberatel_email TEXT NOT NULL DEFAULT '',
+                popis TEXT NOT NULL DEFAULT '', dodavatel TEXT NOT NULL DEFAULT '', storno INTEGER NOT NULL DEFAULT 0, odeslano TEXT,
+                vystavil TEXT NOT NULL DEFAULT '', UNIQUE(firma_id, rok, poradi)
+            )");
+            $pdo->exec('CREATE INDEX doklady_zaplaceno ON doklady(zaplaceno)');
+            $pdo->exec('CREATE INDEX doklady_platba ON doklady(platba_id)');
+            $pdo->exec("ALTER TABLE platby ADD COLUMN na_ucet TEXT NOT NULL DEFAULT ''");
+            $up = $pdo->prepare('UPDATE platby SET na_ucet=? WHERE id=?');
+            foreach ($pdo->query('SELECT id, predmet, text FROM platby')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $t = str_replace(["\xc2\xa0", "\t", "\r"], ' ', $r['predmet'] . "\n" . $r['text']);
+                if (preg_match('~Na\s+účet\s*:?\s*((?:\d{1,6}-)?\d{2,10}\s?/\s?\d{4})~iu', $t, $m)) $up->execute([preg_replace('~\s+~', '', $m[1]), $r['id']]);
+            }
         }
         $pdo->exec('PRAGMA user_version = ' . DB_VERZE);
         $pdo->exec('COMMIT');

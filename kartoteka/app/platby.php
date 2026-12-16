@@ -154,9 +154,9 @@ function platby_uloz_zpravu(string $raw, string $klic): bool
     $p = platby_rozpoznej($predmet . "\n" . $m['text']);
     if ($p['castka'] === null && $overeny === null) return false;   // bez nastavené banky bereme jen zprávy s částkou
     $stav = $p['castka'] === null ? 'nerozpoznano' : ($p['castka'] < 0 ? 'odchozi' : 'nova');
-    q('INSERT INTO platby(msg_id,prijato,odesilatel,predmet,castka_hal,vs,protistrana,zprava,text,overeny,stav) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+    q('INSERT INTO platby(msg_id,prijato,odesilatel,predmet,castka_hal,vs,protistrana,zprava,text,overeny,stav,na_ucet) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         [$id, date('Y-m-d H:i:s', $ts), mb_substr($from, 0, 200), mb_substr($predmet, 0, 200), $p['castka'], $p['vs'], $p['protistrana'], $p['zprava'],
-         mb_substr(trim($m['text']), 0, 3000), $overeny ? 1 : 0, $stav]);
+         mb_substr(trim($m['text']), 0, 3000), $overeny ? 1 : 0, $stav, $p['na_ucet']]);
     $pid = (int)db()->lastInsertId();
     if ($stav === 'nova') platby_navrh($pid);
     return true;
@@ -166,7 +166,8 @@ function platby_uloz_zpravu(string $raw, string $klic): bool
 function platby_rozpoznej(string $t): array
 {
     $t = str_replace(["\xc2\xa0", "\t"], ' ', $t);
-    $r = ['castka' => null, 'vs' => '', 'protistrana' => '', 'zprava' => ''];
+    $r = ['castka' => null, 'vs' => '', 'protistrana' => '', 'zprava' => '', 'na_ucet' => ''];
+    if (preg_match('~Na\s+účet\s*:?\s*((?:\d{1,6}-)?\d{2,10}\s?/\s?\d{4})~iu', $t, $m)) $r['na_ucet'] = (string)preg_replace('~\s+~', '', $m[1]);   // účet příjemce – podle něj se pozná firma pro doklad
     $cislo = '([+\-−]?\s?\d{1,3}(?:[ .]\d{3})+(?:,\d{1,2})?|[+\-−]?\s?\d+(?:[.,]\d{1,2})?)';
     if (preg_match('~(?:částka|castka|amount|suma|připsáno|pripsano|kredit|výše platby)\b[^0-9+\-−\n]{0,40}' . $cislo . '\s*(?:CZK|Kč|Kc)?~iu', $t, $m)
         || preg_match('~' . $cislo . '\s*(?:CZK|Kč)~u', $t, $m)) {
@@ -233,6 +234,7 @@ function platby_potvrd(int $platbaId, int $poukazId, ?string $kdo = null): ?stri
     // poukaz chtěný e-mailem: rovnou poslat zákazníkovi a aktivovat
     try { $o = poukaz_po_zaplaceni($poukazId); if ($o !== '') q('INSERT INTO log(kdo,akce,detail) VALUES(?,?,?)', [$kdo, 'poukaz_po_platbe', "$pk[kod]: $o"]); }
     catch (Throwable $e) { error_log('poukaz po platbě: ' . $e->getMessage()); }
+    if (function_exists('doklad_po_platbe')) doklad_po_platbe($platbaId, $kdo);   // doklad o přijaté platbě (firma podle účtu) + e-mail zákazníkovi
     return null;
 }
 
