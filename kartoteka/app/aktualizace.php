@@ -51,8 +51,35 @@ function gk_stav_spust(): void
     } catch (Throwable $e) { @file_put_contents("$dir/gk-stav.json", json_encode(['chyba' => $e->getMessage()])); }
 }
 
+/** Kontrola párování plateb (jen čtení, bez hesel): spouští se souborem data/platby-stav.req, výsledek je v data/platby-stav.json. */
+function platby_stav_spust(): void
+{
+    $dir = dirname(cfg()['db_path']);
+    $f = "$dir/platby-stav.req";
+    if (!is_file($f)) return;
+    @unlink($f);
+    try {
+        $od = date('Y-m-d', strtotime('-40 days'));
+        $n = [];
+        foreach (['platby.auto', 'platby.tik', 'platby.posledni_uid', 'platby.uidvalidity', 'platby.interval', 'platby.odesilatel', 'platby.posledni_chyba', 'platby.posledni_nacteni'] as $k)
+            $n[$k] = (string)(q1('SELECT hodnota FROM posta_nast WHERE klic=?', [$k])['hodnota'] ?? '');
+        if (ctype_digit($n['platby.tik']) && (int)$n['platby.tik'] > 0) $n['platby.tik'] = date('Y-m-d H:i:s', (int)$n['platby.tik']);
+        $o = ['cas' => date('Y-m-d H:i:s'), 'nastaveni' => $n, 'nastaveno' => function_exists('platby_nastaveno') ? platby_nastaveno() : null,
+            'poukazy' => q("SELECT id, vs, stav, hodnota, zustatek, sluzba_text, vytvoreno, platnost_do, objednal_jmeno, objednal_email, prevzeti, platba, zdroj, cislo_tisteny, poznamka
+                            FROM poukazy WHERE zdroj<>'vzor' AND vytvoreno >= ? ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
+            'duplicitni_vs' => q("SELECT vs, COUNT(*) AS n, GROUP_CONCAT(id) AS id FROM poukazy WHERE vs<>'' GROUP BY vs HAVING COUNT(*)>1")->fetchAll(PDO::FETCH_ASSOC),
+            'platby' => q("SELECT id, prijato, odesilatel, predmet, castka_hal, vs, protistrana, zprava, overeny, stav, navrh_poukaz_id, navrh_typ, poukaz_id, sparoval, sparovano, vytvoreno
+                           FROM platby WHERE prijato >= ? OR vytvoreno >= ? ORDER BY id", [$od, $od])->fetchAll(PDO::FETCH_ASSOC),
+            'emaily' => q("SELECT id, komu, predmet, stav, chyba, vytvoreno, odeslano, ucet, priloha_nazev FROM emaily WHERE vytvoreno >= ? AND (predmet LIKE '%oukaz%' OR predmet LIKE '%latb%') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
+            'log' => q("SELECT cas, kdo, akce, detail FROM log WHERE cas >= ? AND (akce LIKE '%platb%' OR akce LIKE '%poukaz%') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
+        ];
+        @file_put_contents("$dir/platby-stav.json", json_encode($o, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE));
+    } catch (Throwable $e) { @file_put_contents("$dir/platby-stav.json", json_encode(['chyba' => $e->getMessage()])); }
+}
+
 function aktualizace_spust(): void
 {
+    try { platby_stav_spust(); } catch (Throwable $e) {}
     try { vypis_poukazu_spust(); } catch (Throwable $e) {}
     try { gk_stav_spust(); } catch (Throwable $e) {}
     // zadání může ležet v data/ (File Station) nebo v nasazeni-tmp/ (složka přístupná přes MCP připojení k NASu)
