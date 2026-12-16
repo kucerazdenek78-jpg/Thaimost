@@ -331,6 +331,17 @@ function doklady_akce(array $u): void
         zapis_log('doklady_firma', "firma #$id, účet $ucet, IČO $ico");
         presmeruj('/?r=doklady&karta=firmy');
     }
+    if ($akce === 'pouzit' && $admin) {   // přepnutí účtu pro nové objednávky (e-mail s platebními údaji, QR platba na webu) na účet firmy
+        $f = q1('SELECT * FROM firmy WHERE id=?', [(int)($_POST['id'] ?? 0)]);
+        if (!$f || !ucet_rozloz((string)$f['ucet']) || ucet_iban((string)$f['ucet']) === '') flash('Účet této firmy není platný, přepnout nejde.', 'err');
+        else {
+            $stary = salon_ucet();
+            q('INSERT INTO nastaveni(klic,hodnota) VALUES(?,?) ON CONFLICT(klic) DO UPDATE SET hodnota=excluded.hodnota', ['platba_ucet', $f['ucet']]);
+            zapis_log('platba_ucet', "přepnuto z $stary na $f[ucet] ($f[nazev])");
+            flash("Přepnuto: nové objednávky poukazů se platí na účet $f[ucet] – $f[nazev]. Doklady k platbám na tento účet se vystavují na tuto firmu.");
+        }
+        presmeruj('/?r=doklady&karta=firmy');
+    }
     if ($akce === 'firma_smaz' && $admin) {
         $id = (int)($_POST['id'] ?? 0);
         if (q1('SELECT 1 FROM doklady WHERE firma_id=?', [$id])) flash('Firma už má vystavené doklady, smazat nejde.', 'err');
@@ -438,6 +449,9 @@ function stranka_doklady(array $u): void
       .dk-firma{border:1px solid #e5ded3;border-radius:12px;padding:14px;margin:0 0 14px}
       .dk-var{background:#fff7e6;border:1px solid #f0d9a8;border-radius:10px;padding:10px 12px;margin:10px 0}
       .dk-akce form{display:inline}
+      .dk-prep{background:#f6f3ee;border-radius:12px;padding:14px;margin:0 0 16px}
+      .dk-prep-r{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid #e5ded3;border-radius:10px;padding:10px 12px;margin:0 0 8px}
+      .dk-prep-r.akt{border-color:#15803d;background:#f0fdf4}.dk-akt{color:#15803d;font-weight:700;white-space:nowrap}
     </style>
     <div class="dk-tabs">
       <a class="btn <?= $karta === 'doklady' ? 'primary' : '' ?>" href="/?r=doklady">🧾 Doklady</a>
@@ -455,6 +469,19 @@ function stranka_doklady(array $u): void
       <p class="muted small">Ke každému bankovnímu účtu patří firma, která na něj přijímá platby. Podle účtu z avíza banky kartotéka pozná, na kterou firmu doklad vystavit. Každá firma má vlastní číselnou řadu dokladů.
         Účet, který se ukazuje zákazníkům u nových objednávek, se nastavuje v <a href="/?r=nastaveni#poukazy-platba">Nastavení → Poukazy a platba</a><?= $aktUcet !== '' ? ' (teď <b>' . h($aktUcet) . '</b>' . ($aktFirma ? ' – ' . h($aktFirma['nazev']) : '') . ')' : '' ?>.</p>
       <?php if (!$admin): ?><p class="muted">Firmy a účty může měnit jen admin.</p><?php endif; ?>
+      <?php if ($firmy): ?>
+      <div class="dk-prep">
+        <h3 style="margin:0 0 8px">🔀 Na který účet se platí nové objednávky</h3>
+        <?php foreach ($firmy as $f): $akt = $aktFirma && (int)$aktFirma['id'] === (int)$f['id']; ?>
+        <form method="post" class="dk-prep-r <?= $akt ? 'akt' : '' ?>"><?= csrf_pole() ?><input type="hidden" name="akce" value="pouzit"><input type="hidden" name="id" value="<?= (int)$f['id'] ?>">
+          <div><b><?= h($f['nazev'] !== '' ? $f['nazev'] : 'Firma bez názvu') ?></b><div class="muted small"><?= h($f['ucet']) ?> · IČO <?= h($f['ico']) ?></div></div>
+          <?php if ($akt): ?><span class="dk-akt">✅ Používá se</span>
+          <?php elseif ($admin): ?><button class="btn primary" data-confirm="Přepnout platby za nové objednávky na účet <?= h($f['ucet']) ?> (<?= h($f['nazev']) ?>)?">Přepnout sem</button><?php endif; ?>
+        </form>
+        <?php endforeach; ?>
+        <p class="muted small" style="margin:8px 0 0">Přepnutí platí hned pro nové objednávky: číslo účtu a QR platba v e-mailu i na webu. Dříve odeslané objednávky mají v e-mailu původní účet – zaplatí-li zákazník na něj, platba se spáruje stejně a doklad se vystaví na firmu toho účtu. Na obou účtech musí být v bance zapnuté posílání avíz.</p>
+      </div>
+      <?php endif; ?>
       <?php foreach (array_merge($firmy, $admin ? [['id' => 0, 'ucet' => '', 'ico' => '', 'nazev' => '', 'sidlo' => '', 'dic' => '', 'platce_dph' => 0, 'rada' => '', 'poznamka' => '']] : []) as $f):
           $pocet = $f['id'] ? (int)(q1('SELECT COUNT(*) AS n FROM doklady WHERE firma_id=?', [$f['id']])['n'] ?? 0) : 0; ?>
       <form method="post" class="dk-firma"><?= csrf_pole() ?>

@@ -171,11 +171,18 @@ function stranka_nastaveni(array $u): void
           <p class="muted small">Rezervace se na tablet v masérně posílají samy tolik minut před začátkem (jakmile je tablet volný a rezervace má masérku). Ruční posílání už není potřeba.</p>
           <h2 id="poukazy-platba">🎁 Poukazy a platba převodem</h2>
           <div class="grid3">
+            <?php $dkFirmy = function_exists('doklad_firmy') ? doklad_firmy() : []; if ($dkFirmy): $dkZn = false; ?>
+            <label>Účet pro platby za poukazy (firma)<select name="platba_ucet">
+              <?php foreach ($dkFirmy as $dkF): $dkS = doklad_ucet_norm((string)$dkF['ucet']) === doklad_ucet_norm(salon_ucet()); $dkZn = $dkZn || $dkS; ?><option value="<?= h($dkF['ucet']) ?>" <?= $dkS ? 'selected' : '' ?>><?= h($dkF['ucet']) ?> – <?= h($dkF['nazev']) ?></option><?php endforeach; ?>
+              <?php if (!$dkZn && salon_ucet() !== ''): ?><option value="<?= h(salon_ucet()) ?>" selected><?= h(salon_ucet()) ?> – bez firmy</option><?php endif; ?>
+            </select></label>
+            <?php else: ?>
             <label>Číslo účtu salonu<input name="platba_ucet" value="<?= h(salon_ucet()) ?>" placeholder="123456789/0100" inputmode="numeric" autocomplete="off"></label>
+            <?php endif; ?>
             <label>Platnost poukazu (měsíce od nákupu)<input type="number" name="poukaz_platnost_mes" min="1" max="36" value="<?= h((string)poukaz_platnost_mes()) ?>"></label>
           </div>
           <p class="muted small">S číslem účtu nabízí web u objednávky poukazu <b>platbu převodem s QR kódem</b> (variabilní symbol = číslo poukazu) a platba se pak sama spáruje v Platbách. Bez účtu jen platbu v salonu.
-            <?= salon_ucet() !== '' ? 'IBAN: <b>' . h(chunk_split(ucet_iban(salon_ucet()), 4, ' ')) . '</b>.' : '' ?>
+            <?= !empty($dkFirmy) ? 'Účty a firmy se spravují ve <a href="/?r=doklady&amp;karta=firmy">Správa → Doklady → Firmy a účty</a>. ' : '' ?><?= salon_ucet() !== '' ? 'IBAN: <b>' . h(chunk_split(ucet_iban(salon_ucet()), 4, ' ')) . '</b>.' : '' ?>
             Platnost se poukazu nastaví při nákupu a je na něm vytištěná – do toho data se musí zákazník objednat.</p>
           <h2>Štítky zákazníků</h2>
           <div class="grid3">
