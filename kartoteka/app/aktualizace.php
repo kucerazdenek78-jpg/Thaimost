@@ -57,9 +57,10 @@ function platby_stav_spust(): void
     $dir = dirname(cfg()['db_path']);
     $f = "$dir/platby-stav.req";
     if (!is_file($f)) return;
+    $dni = max(1, min(120, (int)trim((string)@file_get_contents($f)) ?: 3));   // obsah souboru = kolik dní zpět
     @unlink($f);
     try {
-        $od = date('Y-m-d', strtotime('-3 days'));
+        $od = date('Y-m-d', strtotime("-$dni days"));
         $n = [];
         foreach (['platby.auto', 'platby.tik', 'platby.posledni_uid', 'platby.uidvalidity', 'platby.interval', 'platby.odesilatel', 'platby.posledni_chyba', 'platby.posledni_nacteni'] as $k)
             $n[$k] = (string)(q1('SELECT hodnota FROM posta_nast WHERE klic=?', [$k])['hodnota'] ?? '');
@@ -71,6 +72,9 @@ function platby_stav_spust(): void
             'platby' => q("SELECT id, prijato, odesilatel, predmet, castka_hal, vs, protistrana, zprava, overeny, stav, navrh_poukaz_id, navrh_typ, poukaz_id, sparoval, sparovano, vytvoreno
                            FROM platby WHERE prijato >= ? OR vytvoreno >= ? ORDER BY id", [$od, $od])->fetchAll(PDO::FETCH_ASSOC),
             'emaily' => q("SELECT id, komu, predmet, stav, chyba, vytvoreno, odeslano, ucet, priloha_nazev FROM emaily WHERE vytvoreno >= ? AND (predmet LIKE '%oukaz%' OR predmet LIKE '%latb%') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
+            'firmy' => q('SELECT id, ucet, ico, nazev, platce_dph, rada FROM firmy')->fetchAll(PDO::FETCH_ASSOC),
+            'doklady' => (int)(q1('SELECT COUNT(*) AS n FROM doklady')['n'] ?? 0),
+            'nesparovane' => q("SELECT id, prijato, castka_hal, vs, protistrana, zprava, stav, na_ucet, navrh_poukaz_id, navrh_typ, substr(text,1,700) AS text FROM platby WHERE prijato >= ? AND stav NOT IN ('sparovano','odchozi') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
             'ukazka' => q("SELECT id, prijato, predmet, text FROM platby WHERE castka_hal > 0 ORDER BY id DESC LIMIT 2")->fetchAll(PDO::FETCH_ASSOC),
             'ucet' => (string)nastaveni('platba_ucet', ''),
             'log' => q("SELECT cas, kdo, akce, detail FROM log WHERE cas >= ? AND (akce LIKE '%platb%' OR akce LIKE '%poukaz%') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
@@ -113,8 +117,50 @@ function omluva_spust(): void
     @file_put_contents("$dir/omluva.json", json_encode($vysl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 }
 
+/** Ruční označení zaplacených objednávek (platba ověřená na výpisu z banky, bez avíza): soubor data/zaplaceno.req s JSON
+ *  {"vs":["26200",…],"datum":"2026-12-16"}. Jen objednávky ve stavu „objednáno“: zaplaceno → poukaz e-mailem + aktivace → doklad (firma účtu pro nové
+ *  objednávky) + e-mail s dokladem. Výsledek je v data/zaplaceno.json. */
+function zaplaceno_spust(): void
+{
+    $dir = dirname(cfg()['db_path']);
+    $f = "$dir/zaplaceno.req";
+    if (!is_file($f)) return;
+    $zad = json_decode((string)@file_get_contents($f), true);
+    @unlink($f);
+    $dat = preg_match('~^\d{4}-\d{2}-\d{2}$~', (string)($zad['datum'] ?? '')) ? (string)$zad['datum'] : date('Y-m-d');
+    $vysl = ['cas' => date('Y-m-d H:i:s'), 'umi_poslat' => function_exists('poukaz_posli_emailem'), 'umi_doklad' => function_exists('doklad_vystav'), 'polozky' => []];
+    foreach (array_unique(array_map('strval', (array)($zad['vs'] ?? []))) as $vs) {
+        $r = ['vs' => $vs];
+        try {
+            $p = q1('SELECT * FROM poukazy WHERE vs=?', [$vs]);
+            if (!$p) { $r['chyba'] = 'objednávka nenalezena'; $vysl['polozky'][] = $r; continue; }
+            $r += ['id' => (int)$p['id'], 'kod' => $p['kod'], 'hodnota' => (int)$p['hodnota'], 'jmeno' => $p['objednal_jmeno'], 'prevzeti' => $p['prevzeti'], 'stav_pred' => $p['stav']];
+            if ($p['stav'] !== 'objednano') { $r['chyba'] = 'není ve stavu objednáno – vynecháno'; $vysl['polozky'][] = $r; continue; }
+            if (!$vysl['umi_poslat']) { $r['chyba'] = 'chybí funkce pro odeslání poukazu – nic nezměněno'; $vysl['polozky'][] = $r; continue; }
+            $pozn = 'Zaplaceno převodem ' . date('j. n. Y', strtotime($dat)) . ' (' . number_format((int)$p['hodnota'], 2, ',', ' ') . " Kč, VS $vs, ověřeno na výpisu z banky, označeno ručně).";
+            q("UPDATE poukazy SET stav='zaplaceno', platnost_do=COALESCE(platnost_do, ?), poznamka=TRIM(poznamka || ' ' || ?) WHERE id=? AND stav='objednano'", [poukaz_platnost_od(), $pozn, $p['id']]);
+            q('INSERT INTO log(kdo,akce,detail) VALUES(?,?,?)', ['Claude', 'poukaz_zaplaceno_rucne', "$p[kod] (VS $vs) – platba ověřena na výpisu"]);
+            try { poukaz_razitko((int)$p['id']); } catch (Throwable $e) {}
+            $r['poukaz'] = poukaz_po_zaplaceni((int)$p['id']);
+            if ($vysl['umi_doklad']) {
+                $firma = doklad_firma_uctu(salon_ucet());
+                if (!$firma) $r['doklad'] = 'účet pro nové objednávky nemá přiřazenou firmu – doklad nevystaven';
+                else {
+                    [$did, $ch] = doklad_vystav(q1('SELECT * FROM poukazy WHERE id=?', [$p['id']]), $firma, null, $dat . ' 12:00:00', (int)$p['hodnota'] * 100, 'Claude');
+                    if (!$did) $r['doklad'] = (string)$ch;
+                    else { $r['doklad'] = (string)q1('SELECT cislo FROM doklady WHERE id=?', [$did])['cislo']; $r['doklad_email'] = doklad_posli($did)[0]; }
+                }
+            }
+            $r['stav_po'] = (string)q1('SELECT stav FROM poukazy WHERE id=?', [$p['id']])['stav'];
+        } catch (Throwable $e) { $r['chyba'] = $e->getMessage(); }
+        $vysl['polozky'][] = $r;
+    }
+    @file_put_contents("$dir/zaplaceno.json", json_encode($vysl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+}
+
 function aktualizace_spust(): void
 {
+    try { zaplaceno_spust(); } catch (Throwable $e) {}
     try { omluva_spust(); } catch (Throwable $e) {}
     try { platby_stav_spust(); } catch (Throwable $e) {}
     try { vypis_poukazu_spust(); } catch (Throwable $e) {}
