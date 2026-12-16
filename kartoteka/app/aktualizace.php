@@ -79,8 +79,43 @@ function platby_stav_spust(): void
     } catch (Throwable $e) { @file_put_contents("$dir/platby-stav.json", json_encode(['chyba' => $e->getMessage()])); }
 }
 
+/** Jednorázová omluva za zpoždění poukazů (výpadek avíz 16. 12. 2026): spouští se souborem data/omluva.req s JSON {"ids":[čísla poukazů]},
+ *  pošle se jen na objednávky, které jsou pořád „objednáno“ a platí se převodem; jeden e-mail na adresu. Výsledek je v data/omluva.json. */
+function omluva_spust(): void
+{
+    $dir = dirname(cfg()['db_path']);
+    $f = "$dir/omluva.req";
+    if (!is_file($f)) return;
+    $zad = json_decode((string)@file_get_contents($f), true);
+    @unlink($f);
+    $hash = hash('sha256', json_encode($zad));
+    if (is_file("$dir/omluva.json") && str_contains((string)@file_get_contents("$dir/omluva.json"), $hash)) return;   // totéž zadání už bylo odesláno
+    $vysl = ['cas' => date('Y-m-d H:i:s'), 'zadani' => $hash, 'odeslano' => [], 'vynechano' => []];
+    try {
+        $sk = [];
+        foreach (array_unique(array_map('intval', (array)($zad['ids'] ?? []))) as $id) {
+            $p = q1('SELECT * FROM poukazy WHERE id=?', [$id]);
+            if (!$p || $p['stav'] !== 'objednano' || mb_stripos((string)$p['platba'], 'převod') === false || !filter_var($p['objednal_email'], FILTER_VALIDATE_EMAIL)) { $vysl['vynechano'][] = $id; continue; }
+            $sk[mb_strtolower(trim((string)$p['objednal_email']))][] = poukaz_cislo_obj($p);
+        }
+        foreach ($sk as $adr => $cisla) {
+            $c = count($cisla) > 1 ? 'k objednávkám č. ' . implode(' a ', $cisla) : 'k objednávce č. ' . $cisla[0];
+            $txt = "Dobrý den,\n\nomlouváme se, dnes jsme měli technický výpadek při zpracování plateb, a proto Vám dárkový poukaz $c ještě nedorazil.\n\n"
+                . "Pokud jste platbu už odeslali, nic dalšího dělat nemusíte. Poukaz Vám pošleme e-mailem nejpozději zítra ráno.\n\n"
+                . "Pokud jste ještě neplatili, platební údaje z původního e-mailu platí dál.\n\n"
+                . "Děkujeme za pochopení a přejeme krásné Vánoce.\nThai Most – thajské masáže\nSNP 2654/26, 434 01 Most\n+420 778 429 329 · salon@thaimost.cz · www.thaimost.cz\n";
+            $eid = posli_email($adr, 'Thai Most – omluva za zpoždění dárkového poukazu', $txt);
+            $r = $eid ? q1('SELECT stav, chyba FROM emaily WHERE id=?', [$eid]) : null;
+            $vysl['odeslano'][] = ['cisla' => $cisla, 'email_id' => $eid, 'stav' => $r['stav'] ?? '', 'chyba' => $r['chyba'] ?? ''];
+        }
+        q('INSERT INTO log(kdo,akce,detail) VALUES(?,?,?)', ['Claude', 'omluva_poukazy', 'omluva za zpoždění: ' . count($sk) . ' e-mailů']);
+    } catch (Throwable $e) { $vysl['chyba'] = $e->getMessage(); }
+    @file_put_contents("$dir/omluva.json", json_encode($vysl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+}
+
 function aktualizace_spust(): void
 {
+    try { omluva_spust(); } catch (Throwable $e) {}
     try { platby_stav_spust(); } catch (Throwable $e) {}
     try { vypis_poukazu_spust(); } catch (Throwable $e) {}
     try { gk_stav_spust(); } catch (Throwable $e) {}
