@@ -57,7 +57,9 @@ function platby_stav_spust(): void
     $dir = dirname(cfg()['db_path']);
     $f = "$dir/platby-stav.req";
     if (!is_file($f)) return;
-    $dni = max(1, min(120, (int)trim((string)@file_get_contents($f)) ?: 3));   // obsah souboru = kolik dní zpět
+    $obsah = trim((string)@file_get_contents($f));
+    $dni = max(1, min(120, (int)$obsah ?: 3));   // obsah souboru = kolik dní zpět [mezera a den RRRR-MM-DD, jehož avíza se vypíšou celá]
+    $den = preg_match('~\s(\d{4}-\d{2}-\d{2})$~', $obsah, $mm) ? $mm[1] : '';
     @unlink($f);
     try {
         $od = date('Y-m-d', strtotime("-$dni days"));
@@ -75,6 +77,7 @@ function platby_stav_spust(): void
             'firmy' => q('SELECT id, ucet, ico, nazev, platce_dph, rada FROM firmy')->fetchAll(PDO::FETCH_ASSOC),
             'doklady' => (int)(q1('SELECT COUNT(*) AS n FROM doklady')['n'] ?? 0),
             'nesparovane' => q("SELECT id, prijato, castka_hal, vs, protistrana, zprava, stav, na_ucet, navrh_poukaz_id, navrh_typ, substr(text,1,700) AS text FROM platby WHERE prijato >= ? AND stav NOT IN ('sparovano','odchozi') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
+            'den' => $den === '' ? [] : q('SELECT id, msg_id, prijato, vytvoreno, castka_hal, vs, stav, poukaz_id, na_ucet, text FROM platby WHERE substr(prijato,1,10)=? ORDER BY id', [$den])->fetchAll(PDO::FETCH_ASSOC),
             'ukazka' => q("SELECT id, prijato, predmet, text FROM platby WHERE castka_hal > 0 ORDER BY id DESC LIMIT 2")->fetchAll(PDO::FETCH_ASSOC),
             'ucet' => (string)nastaveni('platba_ucet', ''),
             'log' => q("SELECT cas, kdo, akce, detail FROM log WHERE cas >= ? AND (akce LIKE '%platb%' OR akce LIKE '%poukaz%') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
