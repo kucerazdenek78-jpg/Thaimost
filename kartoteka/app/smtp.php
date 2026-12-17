@@ -1,7 +1,7 @@
 <?php
 // Minimální SMTP klient (SSL na 465 nebo STARTTLS na 587), bez externích knihoven.
 
-/** $priloha = ['nazev' => 'smeny.ics', 'mime' => 'text/calendar; method=PUBLISH', 'obsah' => '...'] (volitelná) */
+/** $priloha = ['nazev' => 'smeny.ics', 'mime' => 'text/calendar; method=PUBLISH', 'obsah' => '...'] (volitelná); další přílohy v $priloha['dalsi'] = [[nazev, mime, obsah], …] */
 function smtp_send(array $c, string $to, string $subject, string $body, ?array $priloha = null): void
 {
     $port = (int)($c['port'] ?? 465);
@@ -68,8 +68,14 @@ function smtp_sestav(array $c, string $from, string $to, string $subject, string
             . "--$hranice\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($body))
             . "--$hranice\r\nContent-Type: " . $priloha['mime'] . '; charset=UTF-8; name="' . $priloha['nazev'] . "\"\r\n"
             . 'Content-Disposition: attachment; filename="' . $priloha['nazev'] . "\"\r\nContent-Transfer-Encoding: base64\r\n\r\n"
-            . chunk_split(base64_encode($priloha['obsah']))
-            . "--$hranice--\r\n";
+            . chunk_split(base64_encode($priloha['obsah']));
+        foreach ($priloha['dalsi'] ?? [] as $d) {   // další přílohy (např. poukaz pro tiskárnu)
+            if (($d['obsah'] ?? '') === '') continue;
+            $msg .= "--$hranice\r\nContent-Type: " . $d['mime'] . '; charset=UTF-8; name="' . $d['nazev'] . "\"\r\n"
+                . 'Content-Disposition: attachment; filename="' . $d['nazev'] . "\"\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                . chunk_split(base64_encode($d['obsah']));
+        }
+        $msg .= "--$hranice--\r\n";
     } else {
         $headers[] = 'Content-Type: text/plain; charset=UTF-8';
         $headers[] = 'Content-Transfer-Encoding: base64';

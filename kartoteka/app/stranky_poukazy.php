@@ -227,7 +227,9 @@ function stranka_poukaz(array $u): void
           <p>
             <a class="btn primary" href="/?r=poukaz_tisk&id=<?= $p['id'] ?>" target="_blank">🖨 Tisk poukazu</a>
             <a class="btn" href="/?r=poukaz_pdf&id=<?= $p['id'] ?>&stahnout=1">⬇ Stáhnout PDF</a>
+            <a class="btn" href="/?r=poukaz_pdf&id=<?= $p['id'] ?>&stahnout=1&tisk=1" title="Čistý formát 210 × 100 mm, spadávka 3 mm, ořezové značky">🏭 PDF pro tiskárnu</a>
           </p>
+          <p class="muted small">„PDF pro tiskárnu“ má spadávku 3 mm a ořezové značky – dá se poslat do tiskárny nebo copycentra. Stejné dvě PDF dostane zákazník e-mailem.</p>
           <p class="muted small">Na originální návrh se vyplní Jméno (Pro koho), Procedura (služba, jinak hodnota) a Platnost, dole kód s QR. Co chybí, zůstane prázdné k dopsání tužkou. Údaje „Od koho“ a věnování se na poukaz netisknou, zůstávají jen v kartotéce.</p>
         </section>
         <form method="post" class="card">
@@ -359,12 +361,14 @@ function poukaz_posli_emailem(array $p, string $komu): array
     if (!empty($t['platnost'])) $radky[] = 'Platnost: ' . $t['platnost']['text'];
     array_push($radky, '',
         'Poukaz si můžete vytisknout. Má rozměr 210 × 100 mm, na papíru A4 zabere horní třetinu a stačí ho vystřihnout.',
+        'Druhá příloha (…-tiskarna.pdf) je stejný poukaz připravený pro tiskárnu nebo copycentrum: čistý formát 210 × 100 mm, spadávka 3 mm a ořezové značky.',
         'Termín masáže si můžete domluvit telefonicky na 778 429 329, e-mailem na salon@thaimost.cz nebo na www.thaimost.cz.',
         'STORNO: objednanou masáž lze zrušit nejpozději 24 hodin předem, jinak propadá bez náhrady.',
         '', 'Děkujeme a těšíme se na vás.', 'Thajské masáže Most', 'SNP 2654/26, 434 01 Most', '+420 778 429 329 · salon@thaimost.cz · www.thaimost.cz', '', 'Uložte si nás do telefonu, ať při hovoru vidíte, kdo volá: https://www.thaimost.cz/thai-most.vcf');
-    try { $pdf = poukaz_pdf($p); } catch (Throwable $e) { return ['PDF poukazu se nepodařilo vytvořit: ' . $e->getMessage(), 'err']; }
+    try { $pdf = poukaz_pdf($p); $tisk = poukaz_pdf($p, true); } catch (Throwable $e) { return ['PDF poukazu se nepodařilo vytvořit: ' . $e->getMessage(), 'err']; }
     $id = posli_email($komu, 'Thai Most – dárkový poukaz ' . $p['kod'], implode("\n", $radky) . "\n",
-        ['nazev' => poukaz_soubor($p), 'mime' => 'application/pdf', 'obsah' => $pdf]);
+        ['nazev' => poukaz_soubor($p), 'mime' => 'application/pdf', 'obsah' => $pdf,
+         'dalsi' => [['nazev' => poukaz_soubor($p, true), 'mime' => 'application/pdf', 'obsah' => $tisk]]]);
     if ($id === 0) return ['Neplatná e-mailová adresa.', 'err'];
     zapis_log('poukaz_email', $p['kod'] . ' → ' . $komu);
     $r = q1('SELECT stav, chyba FROM emaily WHERE id=?', [$id]);

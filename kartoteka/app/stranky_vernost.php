@@ -512,14 +512,15 @@ body{margin:0;background:#eee;font:16px/1.4 system-ui,sans-serif;color:#3b2a18}
     exit;
 }
 
-/** PDF poukazu: originální návrh s vyplněnými políčky (zobrazí se v prohlížeči; s &stahnout=1 se stáhne). */
+/** PDF poukazu: originální návrh s vyplněnými políčky (zobrazí se v prohlížeči; s &stahnout=1 se stáhne; s &tisk=1 verze pro tiskárnu). */
 function stranka_poukaz_pdf(array $u): void
 {
     $p = q1('SELECT * FROM poukazy WHERE id=?', [(int)($_GET['id'] ?? 0)]);
     if (!$p) { http_response_code(404); exit('Poukaz nenalezen.'); }
-    try { $pdf = poukaz_pdf($p); } catch (Throwable $e) { http_response_code(500); exit('PDF poukazu se nepodařilo vytvořit: ' . h($e->getMessage())); }
+    $tisk = isset($_GET['tisk']);   // &tisk=1 = verze pro tiskárnu (spadávka 3 mm, ořezové značky)
+    try { $pdf = poukaz_pdf($p, $tisk); } catch (Throwable $e) { http_response_code(500); exit('PDF poukazu se nepodařilo vytvořit: ' . h($e->getMessage())); }
     header('Content-Type: application/pdf');
-    header('Content-Disposition: ' . (isset($_GET['stahnout']) ? 'attachment' : 'inline') . '; filename="' . poukaz_soubor($p) . '"');
+    header('Content-Disposition: ' . (isset($_GET['stahnout']) ? 'attachment' : 'inline') . '; filename="' . poukaz_soubor($p, $tisk) . '"');
     header('Content-Length: ' . strlen($pdf));
     header('Cache-Control: private, no-store');
     echo $pdf;

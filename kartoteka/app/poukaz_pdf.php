@@ -421,9 +421,55 @@ function poukaz_vrstva(array $p): string
     return $s . "Q\n";
 }
 
-/** Hotové PDF poukazu (řetězec bajtů). */
-function poukaz_pdf(array $p): string
+/**
+ * Objekty vloženého písma (podmnožina Gelasio) pro PDF: soubor písma, popis, CID písmo, ToUnicode a Type0 písmo.
+ * Vrací [objekty číslo => tělo, číslo objektu Type0 písma /FT0]; objekty dostanou čísla $od … $od+4.
+ */
+function poukaz_pismo_objekty(int $od): array
 {
+    $font = poukaz_pismo();
+    $ttf = (string)file_get_contents(poukaz_dir() . '/pismo.ttf');
+    $upm = $font['upm'];
+    $k = 1000 / $upm;
+    $jmeno = 'AAAAAA+Gelasio-Medium';
+    $objFile = $od; $objDesc = $od + 1; $objCid = $od + 2; $objUni = $od + 3; $objFont = $od + 4;
+
+    $w = '';
+    foreach ($font['adv'] as $a) $w .= (int)round($a * $k) . ' ';
+    $bf = [];
+    foreach ($font['gid'] as $cp => $gid) $bf[$gid] = (int)$cp;
+    ksort($bf);
+    $cmap = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+        . "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
+    foreach (array_chunk($bf, 100, true) as $chunk) {
+        $cmap .= count($chunk) . " beginbfchar\n";
+        foreach ($chunk as $gid => $cp) {
+            $u = $cp > 0xFFFF ? '' : sprintf('%04X', $cp);
+            if ($u !== '') $cmap .= sprintf("<%04X> <%s>\n", $gid, $u);
+        }
+        $cmap .= "endbfchar\n";
+    }
+    $cmap .= "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+
+    $strm = fn(string $dict, string $data) => "<< $dict /Length " . strlen($data) . " >>\nstream\n" . $data . "\nendstream";
+    $tf = (string)gzcompress($ttf, 9);
+    $bb = $font['bbox'];
+    return [[
+        $objFile => $strm('/Filter /FlateDecode /Length1 ' . strlen($ttf), $tf),
+        $objDesc => "<< /Type /FontDescriptor /FontName /$jmeno /Flags 34 /FontBBox [" . implode(' ', array_map(fn($v) => (int)round($v * $k), $bb)) . '] /ItalicAngle 0'
+            . ' /Ascent ' . (int)round($font['ascent'] * $k) . ' /Descent ' . (int)round($font['descent'] * $k) . ' /CapHeight ' . (int)round($font['cap'] * $k)
+            . " /StemV 80 /FontFile2 $objFile 0 R >>",
+        $objCid => "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /$jmeno /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>"
+            . " /FontDescriptor $objDesc 0 R /CIDToGIDMap /Identity /DW 500 /W [0 [" . trim($w) . ']] >>',
+        $objUni => $strm('', $cmap),
+        $objFont => "<< /Type /Font /Subtype /Type0 /BaseFont /$jmeno /Encoding /Identity-H /DescendantFonts [$objCid 0 R] /ToUnicode $objUni 0 R >>",
+    ], $objFont];
+}
+
+/** Hotové PDF poukazu (řetězec bajtů). $tisk = verze pro tiskárnu (spadávka a ořezové značky, viz poukaz_pdf_tisk). */
+function poukaz_pdf(array $p, bool $tisk = false): string
+{
+    if ($tisk) return poukaz_pdf_tisk($p);
     poukaz_podklady();
     $sab = (string)file_get_contents(poukaz_sablona(poukaz_motiv($p)));
     if (!preg_match('~startxref\s+(\d+)\s+%%EOF\s*$~', $sab, $m)) throw new RuntimeException('Šablona poukazu je poškozená (startxref).');
@@ -442,45 +488,10 @@ function poukaz_pdf(array $p): string
     $pgNum = (int)substr($sab, $cisloOd, $zacatek - $cisloOd);
     $pgDict = substr($sab, $zacatek + 7, $konec - $zacatek - 7);
 
-    $font = poukaz_pismo();
-    $ttf = (string)file_get_contents(poukaz_dir() . '/pismo.ttf');
-    $upm = $font['upm'];
-    $k = 1000 / $upm;
-    $jmeno = 'AAAAAA+Gelasio-Medium';
-    $objFile = $size; $objDesc = $size + 1; $objCid = $size + 2; $objUni = $size + 3; $objFont = $size + 4; $objCont = $size + 5;
-
-    $w = '';
-    foreach ($font['adv'] as $a) $w .= (int)round($a * $k) . ' ';
-    $bf = [];
-    foreach ($font['gid'] as $cp => $gid) $bf[$gid] = (int)$cp;
-    ksort($bf);
-    $cmap = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
-        . "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
-    foreach (array_chunk($bf, 100, true) as $chunk) {
-        $cmap .= count($chunk) . " beginbfchar\n";
-        foreach ($chunk as $gid => $cp) {
-            $u = $cp > 0xFFFF ? '' : sprintf('%04X', $cp);
-            if ($u !== '') $cmap .= sprintf("<%04X> <%s>\n", $gid, $u);
-        }
-        $cmap .= "endbfchar\n";
-    }
-    $cmap .= "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+    [$objekty, $objFont] = poukaz_pismo_objekty($size);
+    $objCont = $size + 5;
     $vrstva = poukaz_vrstva($p);
-
-    $strm = fn(string $dict, string $data) => "<< $dict /Length " . strlen($data) . " >>\nstream\n" . $data . "\nendstream";
-    $tf = (string)gzcompress($ttf, 9);
-    $bb = $font['bbox'];
-    $objekty = [
-        $objFile => $strm('/Filter /FlateDecode /Length1 ' . strlen($ttf), $tf),
-        $objDesc => "<< /Type /FontDescriptor /FontName /$jmeno /Flags 34 /FontBBox [" . implode(' ', array_map(fn($v) => (int)round($v * $k), $bb)) . '] /ItalicAngle 0'
-            . ' /Ascent ' . (int)round($font['ascent'] * $k) . ' /Descent ' . (int)round($font['descent'] * $k) . ' /CapHeight ' . (int)round($font['cap'] * $k)
-            . " /StemV 80 /FontFile2 $objFile 0 R >>",
-        $objCid => "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /$jmeno /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>"
-            . " /FontDescriptor $objDesc 0 R /CIDToGIDMap /Identity /DW 500 /W [0 [" . trim($w) . ']] >>',
-        $objUni => $strm('', $cmap),
-        $objFont => "<< /Type /Font /Subtype /Type0 /BaseFont /$jmeno /Encoding /Identity-H /DescendantFonts [$objCid 0 R] /ToUnicode $objUni 0 R >>",
-        $objCont => $strm('', $vrstva),
-    ];
+    $objekty[$objCont] = "<< /Length " . strlen($vrstva) . " >>\nstream\n" . $vrstva . "\nendstream";
     // nový objekt stránky: stejný jako původní + naše vrstva a písmo FT0
     $novaStranka = preg_replace('~/Contents \[([^\]]*)\]~', '/Contents [$1 ' . $objCont . ' 0 R]', $pgDict, 1, $c1);
     $novaStranka = preg_replace('~/Font << ~', '/Font << /FT0 ' . $objFont . ' 0 R ', (string)$novaStranka, 1, $c2);
@@ -509,8 +520,82 @@ function poukaz_pdf(array $p): string
     return $out;
 }
 
-/** Název souboru pro stažení / přílohu. */
-function poukaz_soubor(array $p): string { return 'darkovy-poukaz-' . preg_replace('~[^A-Za-z0-9-]~', '', (string)$p['kod']) . '.pdf'; }
+// ---------------------------------------------------------------- PDF pro tiskárnu (spadávka + ořezové značky)
+
+const POUKAZ_SPAD = 8.504;        // spadávka 3 mm na každou stranu (pt)
+const POUKAZ_ZNACKA_ODSTUP = 8.504;   // ořezové značky začínají 3 mm od čistého formátu (za spadávkou)
+const POUKAZ_ZNACKA_DELKA = 14.173;   // délka ořezové značky 5 mm
+const POUKAZ_TISK_OKRAJ = 34.016;     // okraj stránky kolem čistého formátu 12 mm (spad 3 + značky 3+5 + rezerva)
+
+/**
+ * Poukaz pro profesionální tisk: samostatné PDF od začátku (ne přírůstek k šabloně), stránka 234 × 124 mm.
+ *  - čistý formát 210 × 100 mm (TrimBox), spadávka 3 mm (BleedBox) – podklad se nepatrně zvětší (2,9 %) ze středu,
+ *    aby zasahoval do spadávky; políčka, QR a číslo se zvětší spolu s ním, takže sedí na svá místa,
+ *  - ořezové značky v rozích (0,25 pt, černá) 3 mm od čistého formátu,
+ *  - popisek s rozměry v dolním okraji mimo spadávku (pro tiskárnu).
+ * Podklad musí být JPEG (vzhledy z app/poukaz/motivy/, vlastní podklad, nebo výchozí public/poukaz-pozadi.jpg).
+ */
+function poukaz_pdf_tisk(array $p): string
+{
+    poukaz_podklady();
+    $jpg = poukaz_motiv_jpg(poukaz_motiv($p)) ?? dirname(__DIR__) . '/public/poukaz-pozadi.jpg';
+    if (!is_file($jpg)) throw new RuntimeException('Podklad poukazu pro tisk chybí.');
+    $info = getimagesize($jpg);
+    if (!$info || $info[2] !== IMAGETYPE_JPEG) throw new RuntimeException('Podklad poukazu pro tisk musí být JPEG.');
+    $obr = (string)file_get_contents($jpg);
+    $cs = ($info['channels'] ?? 3) === 1 ? '/DeviceGray' : '/DeviceRGB';
+
+    $W = POUKAZ_SIRKA; $H = POUKAZ_VYSKA; $M = POUKAZ_TISK_OKRAJ; $sp = POUKAZ_SPAD;
+    $PW = $W + 2 * $M; $PH = $H + 2 * $M;
+    $n = fn(float $x) => poukaz_cislo($x);
+    // zvětšení ze středu do spadávky: s = (W+2·spad)/W; matice [s 0 0 s tx ty] s posunem, aby střed zůstal na místě
+    $s = ($W + 2 * $sp) / $W;
+    $tx = $W / 2 * (1 - $s); $ty = $H / 2 * (1 - $s);
+
+    $c = "q 1 0 0 1 {$n($M)} {$n($M)} cm\n";                 // počátek = levý dolní roh čistého formátu
+    $c .= "q {$n($s)} 0 0 {$n($s)} {$n($tx)} {$n($ty)} cm\n";   // zvětšení do spadávky
+    $c .= "q {$n($W)} 0 0 {$n($H)} 0 0 cm /Im1 Do Q\n";
+    $c .= poukaz_vrstva($p);
+    $c .= "Q\n";
+    // ořezové značky (v souřadnicích čistého formátu, mimo spadávku)
+    $o = POUKAZ_ZNACKA_ODSTUP; $d = POUKAZ_ZNACKA_DELKA;
+    $c .= "0 G 0.25 w\n";
+    foreach ([[0, 0, -1, -1], [$W, 0, 1, -1], [0, $H, -1, 1], [$W, $H, 1, 1]] as [$x, $y, $sx, $sy]) {
+        $c .= sprintf("%s %s m %s %s l S\n", $n($x + $sx * $o), $n($y), $n($x + $sx * ($o + $d)), $n($y));   // vodorovná
+        $c .= sprintf("%s %s m %s %s l S\n", $n($x), $n($y + $sy * $o), $n($x), $n($y + $sy * ($o + $d)));   // svislá
+    }
+    // popisek pro tiskárnu v dolním okraji (pod značkami)
+    $popis = poukaz_ocisti('Thai Most – dárkový poukaz ' . (string)($p['kod'] ?? '') . ' · čistý formát 210 × 100 mm · spadávka 3 mm · ořez na značky');
+    $c .= sprintf("BT /FT0 6 Tf 0.45 G 0.45 g 1 0 0 1 0 %s Tm <%s> Tj ET\n", $n(-($o + $d + 7.0)), poukaz_hex($popis));
+    $c .= "Q\n";
+
+    [$pismo, $objFont] = poukaz_pismo_objekty(6);   // objekty 6–10
+    $tb = sprintf('[%s %s %s %s]', $n($M), $n($M), $n($M + $W), $n($M + $H));
+    $bb = sprintf('[%s %s %s %s]', $n($M - $sp), $n($M - $sp), $n($M + $W + $sp), $n($M + $H + $sp));
+    $obj = [
+        1 => "<< /Type /Catalog /Pages 2 0 R >>",
+        2 => "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3 => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$n($PW)} {$n($PH)}] /TrimBox $tb /BleedBox $bb /Contents 4 0 R"
+            . " /Resources << /Font << /FT0 $objFont 0 R >> /XObject << /Im1 5 0 R >> /ProcSet [/PDF /Text /ImageC] >> >>",
+        4 => "<< /Length " . strlen($c) . " >>\nstream\n$c\nendstream",
+        5 => "<< /Type /XObject /Subtype /Image /Width $info[0] /Height $info[1] /ColorSpace $cs /BitsPerComponent 8 /Filter /DCTDecode /Length " . strlen($obr) . " >>\nstream\n$obr\nendstream",
+    ] + $pismo;
+    $datum = date('YmdHis');
+    $obj[11] = "<< /Title (Thai Most - darkovy poukaz " . preg_replace('~[^A-Za-z0-9-]~', '', (string)($p['kod'] ?? '')) . " - tisk) /Producer (kartoteka Thai Most) /CreationDate (D:$datum) >>";
+    ksort($obj);
+    $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"; $off = [];
+    foreach ($obj as $i => $o2) { $off[$i] = strlen($pdf); $pdf .= "$i 0 obj\n$o2\nendobj\n"; }
+    $xref = strlen($pdf);
+    $pdf .= "xref\n0 " . (count($obj) + 1) . "\n0000000000 65535 f \n";
+    foreach ($off as $o2) $pdf .= sprintf("%010d 00000 n \n", $o2);
+    return $pdf . "trailer\n<< /Size " . (count($obj) + 1) . " /Root 1 0 R /Info 11 0 R >>\nstartxref\n$xref\n%%EOF\n";
+}
+
+/** Název souboru pro stažení / přílohu ($tisk = verze pro tiskárnu). */
+function poukaz_soubor(array $p, bool $tisk = false): string
+{
+    return 'darkovy-poukaz-' . preg_replace('~[^A-Za-z0-9-]~', '', (string)$p['kod']) . ($tisk ? '-tiskarna' : '') . '.pdf';
+}
 
 // ---------------------------------------------------------------- HTML (tisk z prohlížeče, náhled)
 
