@@ -26,7 +26,7 @@ function q(string $sql, array $p = []): PDOStatement
 function q1(string $sql, array $p = []): ?array { $r = q($sql, $p)->fetch(); return $r ?: null; }
 function qv(string $sql, array $p = []) { $r = q($sql, $p)->fetchColumn(); return $r === false ? null : $r; }
 
-const DB_VERZE = 28;
+const DB_VERZE = 27;
 
 /** Migrace běží v jedné transakci a po získání zámku se verze ověří znovu (souběžné první požadavky). */
 function migrate(PDO $pdo): void
@@ -126,11 +126,6 @@ function migrate(PDO $pdo): void
                 $t = str_replace(["\xc2\xa0", "\t", "\r"], ' ', $r['predmet'] . "\n" . $r['text']);
                 if (preg_match('~Na\s+účet\s*:?\s*((?:\d{1,6}-)?\d{2,10}\s?/\s?\d{4})~iu', $t, $m)) $up->execute([preg_replace('~\s+~', '', $m[1]), $r['id']]);
             }
-        }
-        if ($ver < 28) {   // v28: druhá příloha e-mailu (poukaz pro tiskárnu – spadávka a ořezové značky – vedle běžného PDF)
-            $pdo->exec("ALTER TABLE emaily ADD COLUMN priloha2_nazev TEXT NOT NULL DEFAULT ''");
-            $pdo->exec("ALTER TABLE emaily ADD COLUMN priloha2_mime TEXT NOT NULL DEFAULT ''");
-            $pdo->exec("ALTER TABLE emaily ADD COLUMN priloha2_obsah TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . DB_VERZE);
         $pdo->exec('COMMIT');

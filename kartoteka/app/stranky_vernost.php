@@ -517,7 +517,7 @@ function stranka_poukaz_pdf(array $u): void
 {
     $p = q1('SELECT * FROM poukazy WHERE id=?', [(int)($_GET['id'] ?? 0)]);
     if (!$p) { http_response_code(404); exit('Poukaz nenalezen.'); }
-    $tisk = isset($_GET['tisk']);   // &tisk=1 = verze pro tiskárnu (spadávka 3 mm, ořezové značky)
+    $tisk = isset($_GET['tisk']) && je_admin($u);   // &tisk=1 = verze pro tiskárnu (spadávka 3 mm, ořezové značky), jen správce
     try { $pdf = poukaz_pdf($p, $tisk); } catch (Throwable $e) { http_response_code(500); exit('PDF poukazu se nepodařilo vytvořit: ' . h($e->getMessage())); }
     header('Content-Type: application/pdf');
     header('Content-Disposition: ' . (isset($_GET['stahnout']) ? 'attachment' : 'inline') . '; filename="' . poukaz_soubor($p, $tisk) . '"');

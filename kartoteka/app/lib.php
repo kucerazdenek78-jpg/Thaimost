@@ -741,10 +741,8 @@ function posli_email(string $komu, string $predmet, string $text, ?array $priloh
 {
     if (!filter_var($komu, FILTER_VALIDATE_EMAIL)) return 0;
     if (!isset(POSTA_UCTY[$ucet])) $ucet = 'zakaznici';
-    // $priloha['dalsi'] = [['nazev','mime','obsah'], …] – další přílohy (zatím jedna: poukaz pro tiskárnu); sloupce priloha2_* od v28
-    $d = $priloha['dalsi'][0] ?? null;
-    q('INSERT INTO emaily(komu,predmet,text,priloha_nazev,priloha_mime,priloha_obsah,priloha2_nazev,priloha2_mime,priloha2_obsah,ucet) VALUES(?,?,?,?,?,?,?,?,?,?)',
-        [$komu, $predmet, $text, $priloha['nazev'] ?? '', $priloha['mime'] ?? '', $priloha['obsah'] ?? '', $d['nazev'] ?? '', $d['mime'] ?? '', $d['obsah'] ?? '', $ucet]);
+    q('INSERT INTO emaily(komu,predmet,text,priloha_nazev,priloha_mime,priloha_obsah,ucet) VALUES(?,?,?,?,?,?,?)',
+        [$komu, $predmet, $text, $priloha['nazev'] ?? '', $priloha['mime'] ?? '', $priloha['obsah'] ?? '', $ucet]);
     $id = (int)db()->lastInsertId();
     odesli_frontu($id);
     return $id;
@@ -760,9 +758,8 @@ function odesli_frontu(?int $jenId = null): void
         $smtp = posta_ucet($e['ucet'] ?? 'zakaznici');
         if ($smtp['host'] === '') continue; // účet nenastavený – e-mail čeká ve frontě
         try {
-            $pr = $e['priloha_obsah'] !== '' ? ['nazev' => $e['priloha_nazev'], 'mime' => $e['priloha_mime'], 'obsah' => $e['priloha_obsah']] : null;
-            if ($pr && ($e['priloha2_obsah'] ?? '') !== '') $pr['dalsi'] = [['nazev' => $e['priloha2_nazev'], 'mime' => $e['priloha2_mime'], 'obsah' => $e['priloha2_obsah']]];
-            smtp_send($smtp, $e['komu'], $e['predmet'], $e['text'], $pr);
+            smtp_send($smtp, $e['komu'], $e['predmet'], $e['text'],
+                $e['priloha_obsah'] !== '' ? ['nazev' => $e['priloha_nazev'], 'mime' => $e['priloha_mime'], 'obsah' => $e['priloha_obsah']] : null);
             q("UPDATE emaily SET stav='odeslano', odeslano=?, chyba='' WHERE id=?", [nyni(), $e['id']]);
         } catch (Throwable $ex) {
             q("UPDATE emaily SET stav='chyba', chyba=? WHERE id=?", [mb_substr($ex->getMessage(), 0, 300), $e['id']]);
