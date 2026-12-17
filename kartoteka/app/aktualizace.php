@@ -71,11 +71,16 @@ function platby_stav_spust(): void
             'poukazy' => q("SELECT id, vs, stav, hodnota, zustatek, sluzba_text, vytvoreno, platnost_do, objednal_jmeno, objednal_email, prevzeti, platba, zdroj, cislo_tisteny, poznamka
                             FROM poukazy WHERE zdroj<>'vzor' AND vytvoreno >= ? ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
             'duplicitni_vs' => q("SELECT vs, COUNT(*) AS n, GROUP_CONCAT(id) AS id FROM poukazy WHERE vs<>'' GROUP BY vs HAVING COUNT(*)>1")->fetchAll(PDO::FETCH_ASSOC),
-            'platby' => q("SELECT id, prijato, odesilatel, predmet, castka_hal, vs, protistrana, zprava, overeny, stav, navrh_poukaz_id, navrh_typ, poukaz_id, sparoval, sparovano, vytvoreno
+            'platby' => q("SELECT id, prijato, odesilatel, predmet, castka_hal, vs, protistrana, zprava, overeny, stav, navrh_poukaz_id, navrh_typ, poukaz_id, sparoval, sparovano, vytvoreno, na_ucet
                            FROM platby WHERE prijato >= ? OR vytvoreno >= ? ORDER BY id", [$od, $od])->fetchAll(PDO::FETCH_ASSOC),
             'emaily' => q("SELECT id, komu, predmet, stav, chyba, vytvoreno, odeslano, ucet, priloha_nazev FROM emaily WHERE vytvoreno >= ? AND (predmet LIKE '%oukaz%' OR predmet LIKE '%latb%') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
             'firmy' => q('SELECT id, ucet, ico, nazev, platce_dph, rada FROM firmy')->fetchAll(PDO::FETCH_ASSOC),
             'doklady' => (int)(q1('SELECT COUNT(*) AS n FROM doklady')['n'] ?? 0),
+            'doklady_seznam' => q('SELECT d.cislo, d.firma_id, d.platba_id, d.poukaz_id, d.vs, d.castka_hal, d.na_ucet, d.zaplaceno, d.vystaveno, d.odeslano, d.storno FROM doklady d WHERE d.vystaveno >= ? ORDER BY d.id', [$od])->fetchAll(PDO::FETCH_ASSOC),
+            'emaily_doklady' => q("SELECT id, komu, predmet, stav, chyba, vytvoreno, odeslano FROM emaily WHERE vytvoreno >= ? AND predmet LIKE '%doklad%' ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
+            'emaily_chyby' => q("SELECT id, komu, predmet, stav, chyba, vytvoreno FROM emaily WHERE vytvoreno >= ? AND stav <> 'odeslano' ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
+            'kontrola_den' => (string)(q1("SELECT hodnota FROM posta_nast WHERE klic='platby.kontrola_den'")['hodnota'] ?? ''),
+            'platby_stav' => (string)(q1("SELECT hodnota FROM posta_nast WHERE klic='platby.stav'")['hodnota'] ?? ''),
             'nesparovane' => q("SELECT id, prijato, castka_hal, vs, protistrana, zprava, stav, na_ucet, navrh_poukaz_id, navrh_typ, substr(text,1,700) AS text FROM platby WHERE prijato >= ? AND stav NOT IN ('sparovano','odchozi') ORDER BY id", [$od])->fetchAll(PDO::FETCH_ASSOC),
             'den' => $den === '' ? [] : q('SELECT id, msg_id, prijato, vytvoreno, castka_hal, vs, stav, poukaz_id, na_ucet, text FROM platby WHERE substr(prijato,1,10)=? ORDER BY id', [$den])->fetchAll(PDO::FETCH_ASSOC),
             'ukazka' => q("SELECT id, prijato, predmet, text FROM platby WHERE castka_hal > 0 ORDER BY id DESC LIMIT 2")->fetchAll(PDO::FETCH_ASSOC),
