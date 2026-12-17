@@ -9,10 +9,16 @@ function stranka_zakaznici(array $u): void
     $sql = "SELECT z.*, (SELECT COUNT(*) FROM rezervace r WHERE r.zakaznik_id=z.id AND r.stav='probehlo') AS navstev,
             (SELECT MAX(zacatek) FROM rezervace r WHERE r.zakaznik_id=z.id AND r.stav='probehlo') AS posledni
             FROM zakaznici z";
+    $kde = [];
     if ($hl !== '') {
         $ids = array_column(zakaznici_hledej($hl, 1000), 'id');
-        $sql .= ' WHERE z.id IN (' . ($ids ? implode(',', array_map('intval', $ids)) : '0') . ')';
+        $kde[] = 'z.id IN (' . ($ids ? implode(',', array_map('intval', $ids)) : '0') . ')';
     }
+    // filtry podle toho, co zákazník udělal na webu: koupil poukaz (podle telefonu objednatele) / poslal poptávku termínu
+    if ($filtr === 'poukazy') $kde[] = "z.telefon <> '' AND z.telefon IN (SELECT objednal_tel FROM poukazy WHERE zdroj<>'vzor' AND stav<>'zruseno' AND objednal_tel<>'')";
+    if ($filtr === 'poptavky') $kde[] = "EXISTS (SELECT 1 FROM rezervace rr WHERE rr.zakaznik_id=z.id AND (rr.stav IN ('zadost','vyreseno') OR rr.zdroj='web'))";
+    if ($kde) $sql .= ' WHERE ' . implode(' AND ', $kde);
+    $sqlFiltr = in_array($filtr, ['poukazy', 'poptavky'], true);
     $sql .= ' ORDER BY posledni DESC NULLS LAST, z.prijmeni, z.jmeno LIMIT 300';
     $rows = q($sql)->fetchAll();
 
@@ -25,13 +31,13 @@ function stranka_zakaznici(array $u): void
       <a class="btn" href="/?r=import">⬆ Import z Google kontaktů</a>
       <?php if (smi_upravit_tym($u)): ?><a class="btn" href="/?r=zakaznici&uklid=1">🧹 Úklid – bez masáží</a><?php endif ?>
     </div>
-    <p class="muted small">Filtr: <?php foreach (['' => 'vše', 'staly' => '⭐ stálí', 'spici' => '💤 spící', 'nesp' => '⚠️ nespolehliví', 'volny' => '⏱ vezmou volný termín', 'nove' => '🆕 noví', 'pap' => '📇 papírová kartička'] as $k => $t): ?>
+    <p class="muted small">Filtr: <?php foreach (['' => 'vše', 'staly' => '⭐ stálí', 'spici' => '💤 spící', 'nesp' => '⚠️ nespolehliví', 'volny' => '⏱ vezmou volný termín', 'nove' => '🆕 noví', 'pap' => '📇 papírová kartička', 'poukazy' => '🎁 poukazy', 'poptavky' => '📥 poptávky'] as $k => $t): ?>
       <a href="/?r=zakaznici&f=<?= $k ?>&q=<?= urlencode($hl) ?>"<?= $filtr === $k ? ' class="on"' : '' ?>><?= $t ?></a> · <?php endforeach ?></p>
     <table class="tbl">
       <tr><th>Jméno</th><th>Telefon</th><th>Štítky</th><th>Návštěv</th><th>Naposledy</th><th>Bonus</th></tr>
       <?php foreach ($rows as $z):
           $st = zakaznik_statistika((int)$z['id']); $stitky = zakaznik_stitky($z, $st);
-          if ($filtr && !array_filter($stitky, fn($s) => $s[1] === $filtr)) continue; ?>
+          if ($filtr && !$sqlFiltr && !array_filter($stitky, fn($s) => $s[1] === $filtr)) continue; ?>
         <tr onclick="location='/?r=zakaznik&id=<?= $z['id'] ?>'">
           <td><a href="/?r=zakaznik&id=<?= $z['id'] ?>"><?= h(jmeno_z($z)) ?></a></td>
           <td><?= h(telefon_cz($z['telefon'])) ?></td>

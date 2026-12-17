@@ -19,12 +19,13 @@ function hlavicka(string $titul, string $aktivni = ''): void
     // Poukazy a Karty jsou podmenu Zákazníků; Volné termíny se otevírají z Kalendáře; Tým, Směny, Uživatelé, Volna a Nastavení jsou ve Správě.
     $konfl = ($u && smi_upravit_tym($u)) ? count(konflikty_dostupnosti()) : 0;
     $menu = [
-        'web' => ['/?r=web', '<i class="mi">📥</i>Přišlo' . ($prislo ? " <b class=\"cnt\">$prislo</b>" : '')],
+        // „Poptávky" (dříve Přišlo): na počítači počítá jen žádosti o termín (poukazy mají vlastní položku hned vedle), na mobilu žádosti + poukazy z webu
+        'web' => ['/?r=web', '<i class="mi">📥</i>Poptávky' . ($prislo ? " <b class=\"cnt jen-mob\">$prislo</b>" : '') . ($zadosti ? " <b class=\"cnt jen-pc\">$zadosti</b>" : '')],
+        // Poukazy mají na počítači vlastní položku v horní liště (na mobilu zůstávají pod Zákazníky – spodní lišta má jen 5 míst)
+        'poukazy' => ['/?r=poukazy', '<i class="mi">🎁</i>Poukazy' . ($poukazyCekaji ? " <b class=\"cnt\">$poukazyCekaji</b>" : '')],
         'dnes' => ['/?r=dnes', '<i class="mi">🛏️</i>Masérny'],
         'kalendar' => ['/?r=kalendar&pohled=masterny', '<i class="mi">📅</i>Kalendář'],
         'zakaznici' => ['/?r=zakaznici', '<i class="mi">👥</i>Zákazníci' . ($poukazyCekaji ? " <b class=\"cnt jen-mob\">$poukazyCekaji</b>" : '')],
-        // Poukazy mají na počítači vlastní položku v horní liště (na mobilu zůstávají pod Zákazníky – spodní lišta má jen 5 míst)
-        'poukazy' => ['/?r=poukazy', '<i class="mi">🎁</i>Poukazy' . ($poukazyCekaji ? " <b class=\"cnt\">$poukazyCekaji</b>" : '')],
     ];
     $naPoukazech = $aktivni === 'poukazy';
     $nPlateb = ($u && smi_upravit_tym($u)) ? platby_ke_sparovani() : 0;
@@ -57,7 +58,7 @@ function hlavicka(string $titul, string $aktivni = ''): void
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title><?= h($titul) ?> · Kartotéka Thai Most</title>
-<link rel="stylesheet" href="/style.css?v=25">
+<link rel="stylesheet" href="/style.css?v=26">
 <?php if (je_okno() && !je_app()): ?><base target="_top"><?php endif ?>
 <link rel="manifest" href="<?= je_app() ? '/?r=manifest' : '/kartoteka-manifest.json' ?>">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">

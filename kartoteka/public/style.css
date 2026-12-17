@@ -343,5 +343,5 @@ details.rozbal>summary h3{display:inline;margin:0}.posta-ucet details.rozbal{mar
 }
 
 /* Poukazy jako vlastní položka horní lišty jen na počítači; na mobilu zůstávají pod Zákazníky */
-@media (max-width:900px){.top nav a.jen-pc{display:none!important}}
+@media (max-width:900px){.top nav a.jen-pc,.top nav .cnt.jen-pc{display:none!important}}
 @media (min-width:901px){.top nav .cnt.jen-mob{display:none}.top nav a.on.on-mob{background:none;opacity:.85}.top nav a.on.on-mob:hover{background:rgba(255,255,255,.15);opacity:1}}
