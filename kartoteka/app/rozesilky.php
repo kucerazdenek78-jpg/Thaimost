@@ -30,6 +30,9 @@ function roz_tabulky(): void
         if (!in_array('sleva_proc', $sl, true)) $pdo->exec("ALTER TABLE $tab ADD COLUMN sleva_proc INTEGER NOT NULL DEFAULT 0");
         if (!in_array('sleva_dni', $sl, true)) $pdo->exec("ALTER TABLE $tab ADD COLUMN sleva_dni INTEGER NOT NULL DEFAULT 30");
     }
+    // oprava vánočního přání: salon masíruje i o svátcích (jednorázově přepíše starou větu, i v rozpracovaných konceptech)
+    foreach (['rozesilky_sablony', "rozesilky WHERE stav='koncept'"] as $kde) { [$tab, $pod] = array_pad(explode(' WHERE ', $kde), 2, '1');
+        $pdo->prepare("UPDATE $tab SET text=REPLACE(text, ?, ?) WHERE $pod AND text LIKE ?")->execute(['Těšíme se na Vás zase po svátcích.', 'Těšíme se na Vás – masírujeme i o svátcích.', '%Těšíme se na Vás zase po svátcích.%']); }
     if (!(int)$pdo->query('SELECT COUNT(*) FROM rozesilky_sablony')->fetchColumn()) {
         $ins = $pdo->prepare('INSERT INTO rozesilky_sablony(nazev,predmet,text,poradi,obrazek,tl_text,tl_url,sleva_proc,sleva_dni) VALUES(?,?,?,?,?,?,?,?,?)');
         foreach (roz_vychozi_sablony() as $i => $x) { [$n, $p, $t, $o, $tt, $tu] = $x; $ins->execute([$n, $p, $t, $i + 1, $o, $tt, $tu, $x[6] ?? 0, $x[7] ?? 30]); }
@@ -48,7 +51,7 @@ function roz_vychozi_sablony(): array
         ['Dárkové poukazy', 'Tip na dárek: poukaz na thajskou masáž',
             "Dobrý den,\n\nhledáte dárek, který opravdu potěší? Dárkový poukaz na masáž objednáte během chvilky na www.thaimost.cz – přijde Vám e-mailem k vytištění, nebo si ho vyzvednete u nás v salonu.\n\nPoukaz může být na konkrétní masáž, nebo na částku podle Vašeho výběru.\n\nS pozdravem\nVaše Thai Most", 'poukaz', 'Objednat poukaz', 'https://www.thaimost.cz/darkove-poukazy/'],
         ['Vánoční přání', 'Krásné Vánoce přeje Thai Most',
-            "Dobrý den,\n\nděkujeme, že jste s námi byli i letos. Přejeme Vám klidné a pohodové Vánoce v kruhu blízkých a hodně zdraví.\n\nTěšíme se na Vás zase po svátcích.\nVaše Thai Most", 'vanoce', '', ''],
+            "Dobrý den,\n\nděkujeme, že jste s námi byli i letos. Přejeme Vám klidné a pohodové Vánoce v kruhu blízkých a hodně zdraví.\n\nTěšíme se na Vás – masírujeme i o svátcích.\nVaše Thai Most", 'vanoce', '', ''],
         ['Přání do nového roku', 'Šťastný nový rok přeje Thai Most',
             "Dobrý den,\n\ndo nového roku Vám přejeme hlavně zdraví, pohodu a čas na sebe. Budeme rádi, když ho kousek strávíte u nás.\n\nDěkujeme za Vaši přízeň.\nVaše Thai Most", 'novy-rok', '', ''],
         ['Poděkování', 'Děkujeme, že k nám chodíte',
