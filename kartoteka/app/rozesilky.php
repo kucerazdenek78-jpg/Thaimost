@@ -23,9 +23,13 @@ function roz_tabulky(): void
         vybran INTEGER NOT NULL DEFAULT 1, stav TEXT NOT NULL DEFAULT 'ceka', chyba TEXT NOT NULL DEFAULT '', odeslano TEXT, UNIQUE(rozesilka_id, email))");
     $pdo->exec("CREATE TABLE IF NOT EXISTS rozesilky_odhlaseni (email TEXT PRIMARY KEY, kdy TEXT NOT NULL DEFAULT (datetime('now','localtime')), jak TEXT NOT NULL DEFAULT '')");
     $pdo->exec("CREATE TABLE IF NOT EXISTS rozesilky_sablony (id INTEGER PRIMARY KEY, nazev TEXT NOT NULL, predmet TEXT NOT NULL, text TEXT NOT NULL, poradi INTEGER NOT NULL DEFAULT 0)");
+    foreach (['rozesilky', 'rozesilky_sablony'] as $tab) {   // obrázek v záhlaví a tlačítko (HTML podoba e-mailu)
+        $sl = array_column($pdo->query("PRAGMA table_info($tab)")->fetchAll(PDO::FETCH_ASSOC), 'name');
+        foreach (['obrazek', 'tl_text', 'tl_url'] as $c) if (!in_array($c, $sl, true)) $pdo->exec("ALTER TABLE $tab ADD COLUMN $c TEXT NOT NULL DEFAULT ''");
+    }
     if (!(int)$pdo->query('SELECT COUNT(*) FROM rozesilky_sablony')->fetchColumn()) {
-        $ins = $pdo->prepare('INSERT INTO rozesilky_sablony(nazev,predmet,text,poradi) VALUES(?,?,?,?)');
-        foreach (roz_vychozi_sablony() as $i => [$n, $p, $t]) $ins->execute([$n, $p, $t, $i + 1]);
+        $ins = $pdo->prepare('INSERT INTO rozesilky_sablony(nazev,predmet,text,poradi,obrazek,tl_text,tl_url) VALUES(?,?,?,?,?,?,?)');
+        foreach (roz_vychozi_sablony() as $i => [$n, $p, $t, $o, $tt, $tu]) $ins->execute([$n, $p, $t, $i + 1, $o, $tt, $tu]);
     }
 }
 
@@ -33,17 +37,17 @@ function roz_vychozi_sablony(): array
 {
     return [
         ['Volná místa na masáže', 'Thai Most – tento týden máme volné termíny',
-            "Dobrý den,\n\ntento týden se nám uvolnilo několik termínů na masáže. Pokud jste se k nám chystali, je teď dobrá chvíle.\n\nTermín si domluvíte na telefonu +420 778 429 329 nebo přes web www.thaimost.cz.\n\nTěšíme se na Vás.\nVaše Thai Most"],
+            "Dobrý den,\n\ntento týden se nám uvolnilo několik termínů na masáže. Pokud jste se k nám chystali, je teď dobrá chvíle.\n\nTermín si domluvíte na telefonu +420 778 429 329 nebo přes web www.thaimost.cz.\n\nTěšíme se na Vás.\nVaše Thai Most", 'volna-mista', 'Objednat masáž', 'https://www.thaimost.cz/'],
         ['Dopřejte si odpočinek', 'Nechcete si odpočinout? Objednejte si masáž',
-            "Dobrý den,\n\nuž je to nějaký čas, co jste u nás byli. Bolí záda, šíje, nebo si jen potřebujete na hodinu odpočinout?\n\nPřijďte na tradiční thajskou masáž, olejovou masáž nebo masáž zad a šíje. Termín si domluvíte na telefonu +420 778 429 329 nebo přes web www.thaimost.cz.\n\nTěšíme se na Vás.\nVaše Thai Most"],
+            "Dobrý den,\n\nuž je to nějaký čas, co jste u nás byli. Bolí záda, šíje, nebo si jen potřebujete na hodinu odpočinout?\n\nPřijďte na tradiční thajskou masáž, olejovou masáž nebo masáž zad a šíje. Termín si domluvíte na telefonu +420 778 429 329 nebo přes web www.thaimost.cz.\n\nTěšíme se na Vás.\nVaše Thai Most", 'odpocinek', 'Objednat masáž', 'https://www.thaimost.cz/'],
         ['Dárkové poukazy', 'Tip na dárek: poukaz na thajskou masáž',
-            "Dobrý den,\n\nhledáte dárek, který opravdu potěší? Dárkový poukaz na masáž objednáte během chvilky na www.thaimost.cz – přijde Vám e-mailem k vytištění, nebo si ho vyzvednete u nás v salonu.\n\nPoukaz může být na konkrétní masáž, nebo na částku podle Vašeho výběru.\n\nS pozdravem\nVaše Thai Most"],
+            "Dobrý den,\n\nhledáte dárek, který opravdu potěší? Dárkový poukaz na masáž objednáte během chvilky na www.thaimost.cz – přijde Vám e-mailem k vytištění, nebo si ho vyzvednete u nás v salonu.\n\nPoukaz může být na konkrétní masáž, nebo na částku podle Vašeho výběru.\n\nS pozdravem\nVaše Thai Most", 'poukaz', 'Objednat poukaz', 'https://www.thaimost.cz/darkove-poukazy/'],
         ['Vánoční přání', 'Krásné Vánoce přeje Thai Most',
-            "Dobrý den,\n\nděkujeme, že jste s námi byli i letos. Přejeme Vám klidné a pohodové Vánoce v kruhu blízkých a hodně zdraví.\n\nTěšíme se na Vás zase po svátcích.\nVaše Thai Most"],
+            "Dobrý den,\n\nděkujeme, že jste s námi byli i letos. Přejeme Vám klidné a pohodové Vánoce v kruhu blízkých a hodně zdraví.\n\nTěšíme se na Vás zase po svátcích.\nVaše Thai Most", 'vanoce', '', ''],
         ['Přání do nového roku', 'Šťastný nový rok přeje Thai Most',
-            "Dobrý den,\n\ndo nového roku Vám přejeme hlavně zdraví, pohodu a čas na sebe. Budeme rádi, když ho kousek strávíte u nás.\n\nDěkujeme za Vaši přízeň.\nVaše Thai Most"],
+            "Dobrý den,\n\ndo nového roku Vám přejeme hlavně zdraví, pohodu a čas na sebe. Budeme rádi, když ho kousek strávíte u nás.\n\nDěkujeme za Vaši přízeň.\nVaše Thai Most", 'novy-rok', '', ''],
         ['Poděkování', 'Děkujeme, že k nám chodíte',
-            "Dobrý den,\n\nchceme Vám poděkovat za Vaši návštěvu a důvěru. Vážíme si každého, kdo se k nám vrací.\n\nKdybyste měli chuť napsat nám pár slov, co se Vám líbilo nebo co můžeme zlepšit, stačí odpovědět na tento e-mail.\n\nS díky\nVaše Thai Most"],
+            "Dobrý den,\n\nchceme Vám poděkovat za Vaši návštěvu a důvěru. Vážíme si každého, kdo se k nám vrací.\n\nKdybyste měli chuť napsat nám pár slov, co se Vám líbilo nebo co můžeme zlepšit, stačí odpovědět na tento e-mail.\n\nS díky\nVaše Thai Most", 'podekovani', '', ''],
     ];
 }
 
@@ -115,6 +119,50 @@ function roz_text(string $text, string $email): string
         . "Tento e-mail jste dostali, protože jste naším zákazníkem. Nechcete-li od nás další e-maily dostávat, odhlaste se zde:\n" . roz_odkaz_odhlaseni($email) . "\n";
 }
 
+/** Obrázky do záhlaví e-mailu: klíč => název. Soubory jsou na webu salonu (assets/img/email/<klíč>.jpg, 1200 × 560 px). */
+function roz_obrazky(): array
+{
+    return ['volna-mista' => 'Masérna', 'odpocinek' => 'Bylinky a olej', 'poukaz' => 'Dárek s lotosem', 'vanoce' => 'Vánoce', 'novy-rok' => 'Nový rok', 'podekovani' => 'Lotos na vodě'];
+}
+
+function roz_obrazek_url(string $k): string { return isset(roz_obrazky()[$k]) ? 'https://www.thaimost.cz/assets/img/email/' . $k . '.jpg' : ''; }
+
+/** HTML podoba e-mailu (záhlaví, obrázek, text, tlačítko, patička s odhlášením). $r = rozesílka nebo šablona (text, obrazek, tl_text, tl_url, predmet). */
+function roz_html(array $r, string $email): string
+{
+    $odkazy = fn(string $t) => preg_replace_callback('~(https?://[^\s<]+|www\.[^\s<]+\.[a-z]{2,}[^\s<,]*)~iu',
+        function ($m) { $a = rtrim($m[1], '.,;:!?)'); $za = substr($m[1], strlen($a));   // tečka za adresou do odkazu nepatří
+            return '<a href="' . (str_starts_with(strtolower($a), 'http') ? $a : 'https://' . $a) . '" style="color:#9a6a2f">' . $a . '</a>' . $za; }, $t);
+    $odst = '';
+    foreach (preg_split('~\n\s*\n~u', trim(str_replace("\r\n", "\n", (string)$r['text']))) as $o)
+        if (trim($o) !== '') $odst .= '<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#3b2a1a">' . nl2br($odkazy(h(trim($o)))) . '</p>';
+    $obr = roz_obrazek_url((string)($r['obrazek'] ?? ''));
+    $tt = trim((string)($r['tl_text'] ?? '')); $tu = trim((string)($r['tl_url'] ?? ''));
+    $tl = ($tt !== '' && preg_match('~^https://[^\s"<>]+$~', $tu))
+        ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 12px"><tr><td style="background:#b07a3b;border-radius:10px"><a href="' . h($tu) . '" style="display:inline-block;padding:13px 26px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;font-family:Arial,Helvetica,sans-serif">' . h($tt) . '</a></td></tr></table>' : '';
+    return '<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h((string)($r['predmet'] ?? 'Thai Most')) . '</title></head>'
+        . '<body style="margin:0;padding:0;background:#f3ece2;font-family:Arial,Helvetica,sans-serif">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3ece2"><tr><td align="center" style="padding:24px 12px">'
+        . '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">'
+        . '<tr><td align="center" style="background:#3b2a1a;padding:18px 24px"><div style="font-family:Georgia,\'Times New Roman\',serif;font-size:26px;color:#e8c98a;letter-spacing:1px">Thai Most</div>'
+        . '<div style="font-size:11px;color:#cdb893;letter-spacing:3px;text-transform:uppercase;margin-top:3px">thajské masáže Most</div></td></tr>'
+        . ($obr !== '' ? '<tr><td><img src="' . h($obr) . '" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>' : '')
+        . '<tr><td style="padding:28px 30px 14px">' . $odst . $tl . '</td></tr>'
+        . '<tr><td style="padding:0 30px"><div style="border-top:1px solid #eadfce"></div></td></tr>'
+        . '<tr><td align="center" style="padding:18px 30px 24px;font-size:13px;line-height:1.6;color:#7a6a58">'
+        . '<b style="color:#3b2a1a">Thajské masáže Most</b><br>SNP 2654/26, 434 01 Most<br>'
+        . '<a href="tel:+420778429329" style="color:#9a6a2f;text-decoration:none">+420 778 429 329</a> · <a href="mailto:salon@thaimost.cz" style="color:#9a6a2f;text-decoration:none">salon@thaimost.cz</a> · <a href="https://www.thaimost.cz/" style="color:#9a6a2f;text-decoration:none">www.thaimost.cz</a></td></tr>'
+        . '</table>'
+        . '<div style="max-width:600px;padding:14px 12px 0;font-size:12px;line-height:1.5;color:#9a8b78">Tento e-mail jste dostali, protože jste naším zákazníkem. Nechcete-li od nás další e-maily dostávat, <a href="' . h(roz_odkaz_odhlaseni($email)) . '" style="color:#9a8b78">odhlaste se zde</a>.</div>'
+        . '</td></tr></table></body></html>';
+}
+
+/** Odešle jeden e-mail rozesílky (text + HTML s obrázkem). Vrací id v tabulce emaily (0 = neplatná adresa). */
+function roz_posli(array $r, string $email, string $predmet): int
+{
+    return posli_email($email, $predmet, roz_text((string)$r['text'], $email), ['nazev' => '__html__', 'mime' => 'text/html', 'obsah' => roz_html($r, $email)]);
+}
+
 /** Veřejná stránka odhlášení (volá se z /api/odhlasit, bez přihlášení). GET ukáže potvrzení, POST odhlásí. */
 function roz_odhlasit_stranka(): void
 {
@@ -154,11 +202,11 @@ function roz_davka(int $max = ROZ_DAVKA): int
     $max = min($max, $strop - roz_odeslano_hodina());
     if ($max <= 0) return 0;
     $n = 0;
-    foreach (q("SELECT p.*, r.predmet, r.text FROM rozesilky_prijemci p JOIN rozesilky r ON r.id=p.rozesilka_id
+    foreach (q("SELECT p.*, r.predmet, r.text, r.obrazek, r.tl_text, r.tl_url FROM rozesilky_prijemci p JOIN rozesilky r ON r.id=p.rozesilka_id
                 WHERE r.stav='odesila' AND p.vybran=1 AND p.stav='ceka' ORDER BY p.id LIMIT " . (int)$max)->fetchAll() as $p) {
         if (q1('SELECT 1 FROM rozesilky_odhlaseni WHERE email=?', [mb_strtolower($p['email'])])) { q("UPDATE rozesilky_prijemci SET stav='odhlaseno' WHERE id=?", [$p['id']]); continue; }
         q("UPDATE rozesilky_prijemci SET stav='odesilam' WHERE id=? AND stav='ceka'", [$p['id']]);   // pojistka proti dvojímu odeslání při souběhu
-        $eid = posli_email($p['email'], $p['predmet'], roz_text($p['text'], $p['email']));
+        $eid = roz_posli($p, $p['email'], $p['predmet']);
         $r = $eid ? q1('SELECT stav, chyba FROM emaily WHERE id=?', [$eid]) : null;
         if (($r['stav'] ?? '') === 'odeslano') { q("UPDATE rozesilky_prijemci SET stav='odeslano', odeslano=?, chyba='' WHERE id=?", [nyni(), $p['id']]); $n++; }
         else {
@@ -207,7 +255,8 @@ function roz_akce(array $u): void
     if ($a === 'nova') {
         $sk = isset(roz_skupiny()[$_POST['skupina'] ?? '']) ? (string)$_POST['skupina'] : 'vsichni';
         $s = q1('SELECT * FROM rozesilky_sablony WHERE id=?', [(int)($_POST['sablona'] ?? 0)]);
-        q('INSERT INTO rozesilky(predmet,text,skupina,vytvoril) VALUES(?,?,?,?)', [$s['predmet'] ?? '', $s['text'] ?? "Dobrý den,\n\n\n\nVaše Thai Most", $sk, kdo()]);
+        q('INSERT INTO rozesilky(predmet,text,skupina,vytvoril,obrazek,tl_text,tl_url) VALUES(?,?,?,?,?,?,?)',
+            [$s['predmet'] ?? '', $s['text'] ?? "Dobrý den,\n\n\n\nVaše Thai Most", $sk, kdo(), $s['obrazek'] ?? '', $s['tl_text'] ?? '', $s['tl_url'] ?? '']);
         $rid = (int)db()->lastInsertId();
         $ins = db()->prepare('INSERT OR IGNORE INTO rozesilky_prijemci(rozesilka_id,email,jmeno,puvod) VALUES(?,?,?,?)');
         foreach (roz_prijemci($sk) as $p) $ins->execute([$rid, $p['email'], $p['jmeno'], $p['puvod']]);
@@ -216,7 +265,11 @@ function roz_akce(array $u): void
     if ($r && in_array($a, ['uloz', 'zkouska', 'odeslat'], true) && $r['stav'] === 'koncept') {
         $predmet = trim(preg_replace('~\s+~u', ' ', (string)($_POST['predmet'] ?? '')));
         $text = trim(str_replace("\r\n", "\n", (string)($_POST['text'] ?? '')));
-        q('UPDATE rozesilky SET predmet=?, text=? WHERE id=?', [mb_substr($predmet, 0, 150), mb_substr($text, 0, 5000), $id]);
+        $obr = isset(roz_obrazky()[$_POST['obrazek'] ?? '']) ? (string)$_POST['obrazek'] : '';
+        $tlT = mb_substr(trim((string)($_POST['tl_text'] ?? '')), 0, 40); $tlU = trim((string)($_POST['tl_url'] ?? ''));
+        if ($tlU !== '' && !preg_match('~^https://[^\s"<>]+$~', $tlU)) { flash('Odkaz tlačítka musí začínat https:// – tlačítko se v e-mailu neukáže.', 'err'); }
+        q('UPDATE rozesilky SET predmet=?, text=?, obrazek=?, tl_text=?, tl_url=? WHERE id=?', [mb_substr($predmet, 0, 150), mb_substr($text, 0, 5000), $obr, $tlT, mb_substr($tlU, 0, 300), $id]);
+        $r = q1('SELECT * FROM rozesilky WHERE id=?', [$id]);
         if (isset($_POST['prijemci_odeslani'])) {   // seznam se zaškrtávátky byl ve formuláři
             $vyb = array_map('intval', (array)($_POST['p'] ?? []));
             q('UPDATE rozesilky_prijemci SET vybran=0 WHERE rozesilka_id=?', [$id]);
@@ -232,7 +285,7 @@ function roz_akce(array $u): void
         if ($a === 'zkouska') {
             $ok = 0; $chyba = '';
             foreach (posta_upozorneni() as $adr) {
-                $eid = posli_email($adr, 'ZKOUŠKA: ' . $predmet, roz_text($text, $adr));
+                $eid = roz_posli($r, $adr, 'ZKOUŠKA: ' . $predmet);
                 $st = $eid ? q1('SELECT stav, chyba FROM emaily WHERE id=?', [$eid]) : null;
                 if (($st['stav'] ?? '') === 'odeslano') $ok++; else $chyba = (string)($st['chyba'] ?? 'chyba');
             }
@@ -259,8 +312,11 @@ function roz_akce(array $u): void
         $d = [trim((string)($_POST['nazev'] ?? '')), trim((string)($_POST['predmet'] ?? '')), trim(str_replace("\r\n", "\n", (string)($_POST['text'] ?? '')))];
         if (isset($_POST['smaz']) && $sid) { q('DELETE FROM rozesilky_sablony WHERE id=?', [$sid]); flash('Připravený e-mail smazán.'); }
         elseif ($d[0] === '' || $d[1] === '' || $d[2] === '') flash('Vyplňte název, předmět i text.', 'err');
-        elseif ($sid) { q('UPDATE rozesilky_sablony SET nazev=?, predmet=?, text=? WHERE id=?', [...$d, $sid]); flash('Uloženo.'); }
-        else { q('INSERT INTO rozesilky_sablony(nazev,predmet,text,poradi) VALUES(?,?,?,(SELECT COALESCE(MAX(poradi),0)+1 FROM rozesilky_sablony))', $d); flash('Připravený e-mail přidán.'); }
+        else {
+            $x = [isset(roz_obrazky()[$_POST['obrazek'] ?? '']) ? (string)$_POST['obrazek'] : '', mb_substr(trim((string)($_POST['tl_text'] ?? '')), 0, 40), mb_substr(trim((string)($_POST['tl_url'] ?? '')), 0, 300)];
+            if ($sid) { q('UPDATE rozesilky_sablony SET nazev=?, predmet=?, text=?, obrazek=?, tl_text=?, tl_url=? WHERE id=?', [...$d, ...$x, $sid]); flash('Uloženo.'); }
+            else { q('INSERT INTO rozesilky_sablony(nazev,predmet,text,obrazek,tl_text,tl_url,poradi) VALUES(?,?,?,?,?,?,(SELECT COALESCE(MAX(poradi),0)+1 FROM rozesilky_sablony))', [...$d, ...$x]); flash('Připravený e-mail přidán.'); }
+        }
         presmeruj("$zpet&karta=sablony");
     }
     if ($a === 'odhlas') {
@@ -275,6 +331,17 @@ function roz_akce(array $u): void
         flash('Uloženo.'); presmeruj("$zpet&karta=odhlaseni");
     }
     presmeruj($zpet);
+}
+
+/** Pole formuláře: výběr obrázku do záhlaví a tlačítko. */
+function roz_pole_vzhled(array $r): string
+{
+    $o = '<div class="rz-obr"><span class="muted small" style="display:block;margin-bottom:6px">Obrázek v záhlaví e-mailu</span>';
+    foreach (['' => 'bez obrázku'] + roz_obrazky() as $k => $n)
+        $o .= '<label><input type="radio" name="obrazek" value="' . h($k) . '"' . ((string)($r['obrazek'] ?? '') === $k ? ' checked' : '') . '>'
+            . ($k !== '' ? '<img src="' . h(roz_obrazek_url($k)) . '" alt="" loading="lazy">' : '<span class="rz-nic">✕</span>') . '<span>' . h($n) . '</span></label>';
+    return $o . '</div><div class="grid3"><label>Tlačítko – nápis (nepovinné)<input name="tl_text" value="' . h((string)($r['tl_text'] ?? '')) . '" maxlength="40" placeholder="Objednat masáž"></label>'
+        . '<label style="grid-column:span 2">Tlačítko – kam vede<input name="tl_url" value="' . h((string)($r['tl_url'] ?? '')) . '" placeholder="https://www.thaimost.cz/"></label></div>';
 }
 
 function stranka_rozesilky(array $u): void
@@ -298,6 +365,11 @@ function stranka_rozesilky(array $u): void
       .rz-st{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.rz-st div{flex:1 1 110px;background:#f6f3ee;border-radius:12px;padding:10px 12px}.rz-st b{display:block;font-size:22px}
       .rz-nahled{white-space:pre-wrap;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:14px;font-size:14px}
       textarea.rz{min-height:230px;font-family:inherit}
+      .rz-obr{margin:4px 0 14px}.rz-obr label{display:inline-block;width:118px;margin:0 8px 8px 0;text-align:center;font-weight:400;font-size:12px;cursor:pointer;vertical-align:top}
+      .rz-obr input{position:absolute;opacity:0;width:0}.rz-obr img,.rz-obr .rz-nic{display:block;width:118px;height:55px;object-fit:cover;border-radius:8px;border:3px solid transparent;box-sizing:border-box;background:#f0e9de;line-height:49px;color:#a89782;font-size:20px}
+      .rz-obr input:checked + img,.rz-obr input:checked + .rz-nic{border-color:#b07a3b}
+      .rz-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}@media (max-width:1000px){.rz-2{grid-template-columns:1fr}}
+      iframe.rz-pre{width:100%;height:720px;border:1px solid var(--bd);border-radius:12px;background:#f3ece2}
     </style>
     <p class="muted small"><a href="/?r=nastaveni">← Správa</a></p>
     <div class="rz-tabs">
@@ -315,6 +387,7 @@ function stranka_rozesilky(array $u): void
           <form method="post" style="margin-top:10px"><?= csrf_pole() ?><input type="hidden" name="akce" value="sablona"><input type="hidden" name="sid" value="<?= (int)$s['id'] ?>">
             <div class="grid3"><label>Název (jen pro vás)<input name="nazev" value="<?= h($s['nazev']) ?>" maxlength="60"></label><label style="grid-column:span 2">Předmět e-mailu<input name="predmet" value="<?= h($s['predmet']) ?>" maxlength="150"></label></div>
             <label>Text<textarea class="rz" name="text" style="min-height:170px"><?= h($s['text']) ?></textarea></label>
+            <?= roz_pole_vzhled($s) ?>
             <button class="btn primary"><?= $s['id'] ? 'Uložit' : 'Přidat' ?></button>
             <?php if ($s['id']): ?><button class="btn" name="smaz" value="1" data-confirm="Smazat připravený e-mail „<?= h($s['nazev']) ?>“?">Smazat</button><?php endif ?>
           </form>
@@ -344,11 +417,17 @@ function stranka_rozesilky(array $u): void
       <?php if ($koncept): ?>
       <form method="post" id="rzForm"><?= csrf_pole() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="prijemci_odeslani" value="1">
       <section class="card"><h2>✏️ Nová rozesílka – <?= h(roz_skupiny()[$r['skupina']][0] ?? $r['skupina']) ?></h2>
-        <label>Předmět e-mailu<input name="predmet" value="<?= h($r['predmet']) ?>" maxlength="150" required></label>
-        <label>Text e-mailu<textarea class="rz" name="text" required><?= h($r['text']) ?></textarea></label>
-        <p class="muted small">Na konec se sama přidá patička: kontakt na salon a odkaz, kterým se příjemce může odhlásit. Odesílá se z adresy salonu (Správa → Pošta, komunikace se zákazníky).</p>
-        <button class="btn" name="akce" value="uloz">Uložit</button>
-        <button class="btn" name="akce" value="zkouska">📨 Poslat zkoušku na adresu salonu</button>
+        <div class="rz-2"><div>
+          <label>Předmět e-mailu<input name="predmet" value="<?= h($r['predmet']) ?>" maxlength="150" required></label>
+          <label>Text e-mailu<textarea class="rz" name="text" required><?= h($r['text']) ?></textarea></label>
+          <?= roz_pole_vzhled($r) ?>
+          <p class="muted small">Záhlaví Thai Most, patička s kontaktem a odkaz na odhlášení se přidají samy. Odesílá se z adresy salonu (Správa → Pošta, komunikace se zákazníky).</p>
+          <button class="btn primary" name="akce" value="uloz">Uložit a obnovit náhled</button>
+          <button class="btn" name="akce" value="zkouska">📨 Poslat zkoušku na adresu salonu</button>
+        </div><div>
+          <span class="muted small" style="display:block;margin-bottom:6px">Náhled – takhle e-mail uvidí zákazník (po uložení)</span>
+          <iframe class="rz-pre" sandbox="" srcdoc="<?= h(roz_html($r, 'zakaznik@example.cz')) ?>"></iframe>
+        </div></div>
       </section>
       <section class="card"><h2>👥 Příjemci: <span id="rzPocet"><?= $poc['vybrano'] ?></span> z <?= $poc['vse'] ?></h2>
         <p class="muted small">Odškrtněte, komu e-mail poslat nechcete. Odhlášení a blokovaní zákazníci v seznamu nejsou, každá adresa je tu jen jednou.
@@ -375,7 +454,7 @@ function stranka_rozesilky(array $u): void
           <?php if ($r['stav'] === 'odesila'): ?><button class="btn" name="akce" value="zastavit" data-confirm="Zastavit rozesílku? Co už odešlo, odešlo.">⏸ Zastavit</button>
           <?php elseif ($r['stav'] === 'zastaveno'): ?><button class="btn primary" name="akce" value="pokracovat">▶ Pokračovat</button><?php endif ?>
           <?php if ($poc['chyba']): ?><button class="btn" name="akce" value="znovu">🔁 Zkusit znovu <?= $poc['chyba'] ?> s chybou</button><?php endif ?></form>
-        <h3>Text</h3><div class="rz-nahled"><?= h(roz_text($r['text'], 'zakaznik@example.cz')) ?></div>
+        <h3>Odeslaný e-mail</h3><iframe class="rz-pre" style="max-width:660px" sandbox="" srcdoc="<?= h(roz_html($r, 'zakaznik@example.cz')) ?>"></iframe>
         <h3>Příjemci</h3>
         <div class="rz-list"><?php foreach ($prij as $p): if (!$p['vybran']) continue; ?>
           <label><span><?= ['odeslano' => '✅', 'ceka' => '⏳', 'odesilam' => '⏳', 'chyba' => '⚠️', 'odhlaseno' => '🚫'][$p['stav']] ?? '' ?> <?= h($p['jmeno'] !== '' ? $p['jmeno'] : '—') ?><?= $p['stav'] === 'chyba' ? ' <span class="muted small">· ' . h($p['chyba']) . '</span>' : '' ?></span><span class="em"><?= h($p['email']) ?></span></label>

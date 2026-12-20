@@ -62,6 +62,14 @@ function smtp_sestav(array $c, string $from, string $to, string $subject, string
         'MIME-Version: 1.0',
     ];
     if (!empty($c['reply_to']) && filter_var($c['reply_to'], FILTER_VALIDATE_EMAIL)) $headers[] = 'Reply-To: <' . $c['reply_to'] . '>';
+    if ($priloha && ($priloha['nazev'] ?? '') === '__html__' && $priloha['obsah'] !== '') {
+        // e-mail s obrázky (rozesílky): „příloha“ __html__ je HTML podoba zprávy – pošle se jako multipart/alternative (text + HTML)
+        $headers[] = "Content-Type: multipart/alternative; boundary=\"$hranice\"";
+        return implode("\r\n", $headers) . "\r\n\r\n"
+            . "--$hranice\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($body))
+            . "--$hranice\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($priloha['obsah']))
+            . "--$hranice--\r\n";
+    }
     if ($priloha && $priloha['obsah'] !== '') {
         $headers[] = "Content-Type: multipart/mixed; boundary=\"$hranice\"";
         $msg = implode("\r\n", $headers) . "\r\n\r\n"
