@@ -75,6 +75,22 @@ function roz_skupiny(): array
     ];
 }
 
+/** Název výběru příjemců: jedna skupina nebo víc skupin najednou (klíče oddělené čárkou). */
+function roz_skupina_nazev(string $sk): string
+{
+    $n = [];
+    foreach (explode(',', $sk) as $k) $n[] = roz_skupiny()[$k][0] ?? $k;
+    return implode(' + ', $n);
+}
+
+/** Příjemci víc skupin dohromady – každá adresa jen jednou. */
+function roz_prijemci_vice(array $skupiny): array
+{
+    $o = [];
+    foreach ($skupiny as $sk) $o += roz_prijemci($sk);
+    return $o;
+}
+
 /** Příjemci skupiny: [email(lower) => [email, jmeno, puvod]]; bez odhlášených, blokovaných a neplatných adres. */
 function roz_prijemci(string $sk): array
 {
@@ -296,13 +312,16 @@ function roz_akce(array $u): void
     $id = (int)($_POST['id'] ?? 0);
     $r = $id ? q1('SELECT * FROM rozesilky WHERE id=?', [$id]) : null;
     if ($a === 'nova') {
-        $sk = isset(roz_skupiny()[$_POST['skupina'] ?? '']) ? (string)$_POST['skupina'] : 'vsichni';
+        $skup = array_values(array_intersect(array_keys(roz_skupiny()), array_map('strval', (array)($_POST['skupina'] ?? []))));
+        if (!$skup) { flash('Zaškrtněte aspoň jednu skupinu, komu e-mail poslat.', 'err'); presmeruj($zpet); }
+        if (in_array('vsichni', $skup, true)) $skup = ['vsichni'];   // „všichni“ už ostatní skupiny obsahuje
+        $sk = implode(',', $skup);
         $s = q1('SELECT * FROM rozesilky_sablony WHERE id=?', [(int)($_POST['sablona'] ?? 0)]);
         q('INSERT INTO rozesilky(predmet,text,skupina,vytvoril,obrazek,tl_text,tl_url,sleva_proc,sleva_dni) VALUES(?,?,?,?,?,?,?,?,?)',
             [$s['predmet'] ?? '', $s['text'] ?? "Dobrý den,\n\n\n\nVaše Thai Most", $sk, kdo(), $s['obrazek'] ?? '', $s['tl_text'] ?? '', $s['tl_url'] ?? '', (int)($s['sleva_proc'] ?? 0), (int)($s['sleva_dni'] ?? 30)]);
         $rid = (int)db()->lastInsertId();
         $ins = db()->prepare('INSERT OR IGNORE INTO rozesilky_prijemci(rozesilka_id,email,jmeno,puvod) VALUES(?,?,?,?)');
-        foreach (roz_prijemci($sk) as $p) $ins->execute([$rid, $p['email'], $p['jmeno'], $p['puvod']]);
+        foreach (roz_prijemci_vice($skup) as $p) $ins->execute([$rid, $p['email'], $p['jmeno'], $p['puvod']]);
         presmeruj("$zpet&id=$rid");
     }
     if ($r && in_array($a, ['uloz', 'zkouska', 'odeslat'], true) && $r['stav'] === 'koncept') {
@@ -413,6 +432,9 @@ function stranka_rozesilky(array $u): void
       .rz-st{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.rz-st div{flex:1 1 110px;background:#f6f3ee;border-radius:12px;padding:10px 12px}.rz-st b{display:block;font-size:22px}
       .rz-nahled{white-space:pre-wrap;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:14px;font-size:14px}
       textarea.rz{min-height:230px;font-family:inherit}
+      .rz-skup{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-bottom:10px}
+      .rz-skup label{display:block;border:1px solid var(--bd);border-radius:10px;padding:8px 10px;margin:0;font-weight:400;cursor:pointer;line-height:1.4;color:inherit}
+      .rz-skup input{width:auto;display:inline;margin:0 6px 0 0;vertical-align:middle}.rz-skup label:has(input:checked){border-color:#b07a3b;background:#fbf5ea}
       .rz-obr{margin:4px 0 14px}.rz-obr label{display:inline-block;width:118px;margin:0 8px 8px 0;text-align:center;font-weight:400;font-size:12px;cursor:pointer;vertical-align:top}
       .rz-obr input{position:absolute;opacity:0;width:0}.rz-obr img,.rz-obr .rz-nic{display:block;width:118px;height:55px;object-fit:cover;border-radius:8px;border:3px solid transparent;box-sizing:border-box;background:#f0e9de;line-height:49px;color:#a89782;font-size:20px}
       .rz-obr input:checked + img,.rz-obr input:checked + .rz-nic{border-color:#b07a3b}
@@ -464,7 +486,7 @@ function stranka_rozesilky(array $u): void
       <p class="muted small"><a href="<?= $zakl ?>">← všechny rozesílky</a></p>
       <?php if ($koncept): ?>
       <form method="post" id="rzForm"><?= csrf_pole() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="prijemci_odeslani" value="1">
-      <section class="card"><h2>✏️ Nová rozesílka – <?= h(roz_skupiny()[$r['skupina']][0] ?? $r['skupina']) ?></h2>
+      <section class="card"><h2>✏️ Nová rozesílka – <?= h(roz_skupina_nazev($r['skupina'])) ?></h2>
         <div class="rz-2"><div>
           <label>Předmět e-mailu<input name="predmet" value="<?= h($r['predmet']) ?>" maxlength="150" required></label>
           <label>Text e-mailu<textarea class="rz" name="text" required><?= h($r['text']) ?></textarea></label>
@@ -517,11 +539,25 @@ function stranka_rozesilky(array $u): void
     <?php else: $vse = q('SELECT * FROM rozesilky ORDER BY id DESC LIMIT 60')->fetchAll(); ?>
       <section class="card"><h2>✉️ Nová rozesílka</h2>
         <p class="muted small">Vyberte, komu a co chcete poslat. V dalším kroku text upravíte, odškrtnete jednotlivé lidi a pošlete si zkoušku. Zákazníkům nic neodejde, dokud nezmáčknete „Odeslat“.</p>
-        <form method="post" class="grid3" style="align-items:end"><?= csrf_pole() ?><input type="hidden" name="akce" value="nova">
-          <label>Komu<select name="skupina"><?php foreach (roz_skupiny() as $k => [$n, $pop]): ?><option value="<?= $k ?>"><?= h($n) ?> (<?= count(roz_prijemci($k)) ?>)</option><?php endforeach ?></select></label>
+        <form method="post" id="rzNova"><?= csrf_pole() ?><input type="hidden" name="akce" value="nova">
+          <span class="muted small" style="display:block;margin-bottom:6px">Komu – můžete zaškrtnout víc skupin najednou (kdo je ve více skupinách, dostane e-mail jen jednou)</span>
+          <div class="rz-skup"><?php foreach (roz_skupiny() as $k => [$n, $pop]): $pr = roz_prijemci($k); ?>
+            <label title="<?= h($pop) ?>"><input type="checkbox" name="skupina[]" value="<?= $k ?>" data-e="<?= h(implode(',', array_keys($pr))) ?>"> <b><?= h($n) ?></b> <span class="muted">(<?= count($pr) ?>)</span><br><span class="muted small"><?= h($pop) ?></span></label>
+          <?php endforeach ?></div>
+          <p><b>Celkem příjemců: <span id="rzCelkem">0</span></b></p>
+          <div class="grid3" style="align-items:end">
           <label>Připravený e-mail<select name="sablona"><?php foreach ($sablony as $s): ?><option value="<?= (int)$s['id'] ?>"><?= h($s['nazev']) ?></option><?php endforeach ?><option value="0">– prázdný, napíšu vlastní –</option></select></label>
           <label>&nbsp;<button class="btn primary" style="width:100%">Pokračovat →</button></label>
+          </div>
         </form>
+        <script>
+        (function () {   // průběžný součet: sjednocení adres zaškrtnutých skupin
+          var f = document.getElementById('rzNova'), c = document.getElementById('rzCelkem');
+          function p() { var s = {}; f.querySelectorAll('input[name="skupina[]"]:checked').forEach(function (i) { (i.dataset.e || '').split(',').forEach(function (e) { if (e) s[e] = 1; }); }); c.textContent = Object.keys(s).length; }
+          f.addEventListener('change', p); p();
+          f.addEventListener('submit', function (e) { if (!f.querySelector('input[name="skupina[]"]:checked')) { e.preventDefault(); c.parentNode.insertAdjacentHTML('beforeend', ' <span style="color:#b3261e;font-weight:400">– zaškrtněte aspoň jednu skupinu</span>'); } });
+        })();
+        </script>
         <p class="muted small" style="margin-top:10px">Číslo v závorce = kolik lidí ve skupině má e-mail a není odhlášených.</p>
       </section>
       <section class="card"><h2>Rozesílky</h2>
@@ -529,7 +565,7 @@ function stranka_rozesilky(array $u): void
           <?php foreach ($vse as $x): $pc = roz_pocty((int)$x['id']); ?>
           <tr onclick="location='<?= $zakl ?>&id=<?= (int)$x['id'] ?>'" style="cursor:pointer"><td style="white-space:nowrap"><?= h(datum_cz((string)($x['spusteno'] ?: $x['vytvoreno']))) ?></td>
             <td><a href="<?= $zakl ?>&amp;id=<?= (int)$x['id'] ?>"><?= h($x['predmet'] !== '' ? $x['predmet'] : '(bez předmětu)') ?></a></td>
-            <td><?= h(roz_skupiny()[$x['skupina']][0] ?? $x['skupina']) ?></td><td><?= $stavy[$x['stav']] ?? h($x['stav']) ?></td>
+            <td><?= h(roz_skupina_nazev($x['skupina'])) ?></td><td><?= $stavy[$x['stav']] ?? h($x['stav']) ?></td>
             <td><?= $x['stav'] === 'koncept' ? '—' : $pc['odeslano'] . ' z ' . $pc['vybrano'] . ($pc['chyba'] ? ' · ⚠️ ' . $pc['chyba'] : '') ?></td></tr>
           <?php endforeach ?></table></div>
         <?php else: ?><p class="muted">Zatím žádná rozesílka.</p><?php endif ?>
