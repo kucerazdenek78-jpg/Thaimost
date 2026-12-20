@@ -47,6 +47,8 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
       .rr-col i.p{background:rgba(120,110,100,.16);left:0;right:0;border-radius:0;pointer-events:none}
       .rr-col i.v{background:var(--hn);color:#fff;font-weight:700;font-size:.95rem;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.25)}
       .rr-col.off{cursor:default}
+      .rr-col i.v{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.rr-col i.v.tah{cursor:grabbing;opacity:.92}.rr-col i.v.zle{background:#b3261e}
+      .rr-posun{display:flex;gap:6px;flex-wrap:wrap}.rr-posun .rr-c{min-height:44px;padding:0 12px;font-size:.95rem}
       .rr-p{position:sticky;top:70px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 82px);overflow-y:auto;overscroll-behavior:contain}
       @media (max-width:980px){.rr-p{position:static;max-height:none}}
       .rr-kdy{font-size:1.25rem;font-weight:700;line-height:1.3}.rr-kdy.neni{color:var(--mut);font-weight:500;font-size:1.05rem}
@@ -80,6 +82,7 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
         </div>
         <aside class="rr-p card">
           <div class="rr-kdy neni" id="rrKdy">Zatím není vybraný termín</div>
+          <div class="rr-posun" id="rrPosun" hidden><button type="button" class="rr-c" data-p="-15">−15 min</button><button type="button" class="rr-c" data-p="-5">−5</button><button type="button" class="rr-c" data-p="5">+5</button><button type="button" class="rr-c" data-p="15">+15 min</button></div>
           <div class="rr-st" id="rrSt" role="status"></div>
           <div>
             <p class="rr-t">4 · Zákazník</p>
@@ -173,7 +176,7 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
         const c = f('cas').value;
         if (c && data && data.ok) {
           const m = data.maserky.find(x => String(x.id) === f('maserka_id').value);
-          if (pocet() > 0 && m && !m.volne.includes(c)) { f('cas').value = ''; stav('Původně vybraný čas ' + c + ' už pro tuhle masáž není volný – vyberte jiný.'); }
+          if (pocet() > 0 && m && proc(m, m2(c))) { f('cas').value = ''; stav('Původně vybraný čas ' + c + ' už pro tuhle masáž není volný – vyberte jiný.'); }
         }
         kresli();
       }
@@ -181,7 +184,7 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
         const box = $('rrB'); if (!data || !data.ok) { return; }
         const od = m2(data.od), do_ = m2(data.do), vys = (do_ - od) * PX, n = pocet(), cas = f('cas').value, dl = mdelka();
         const vyb = [f('maserka_id').value, f('maserka2_id').value].filter(Boolean);
-        $('rrNap').textContent = n === 0 ? '– wellness bez masérky: vyberte čas' : n >= 2 ? '– párová: klepněte u první masérky na čas, pak na druhou masérku' : '– klepněte do volného místa u masérky';
+        $('rrNap').textContent = n === 0 ? '– wellness bez masérky: vyberte čas' : n >= 2 ? '– párová: klepněte u první masérky na čas, pak na druhou masérku' : '– klepněte do volného místa u masérky; vybraný blok jde přetáhnout na přesný čas';
         if (n === 0) {   // wellness bez masérky: jen časy
           let h = '<div class="rr-r">';
           for (let t = od; t + delka() <= Math.max(m2(data.zavreno), od + delka()); t += 30) {
@@ -214,7 +217,7 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
         stav('');
         if (n >= 2 && a.value && String(mid) !== a.value && cas) {   // párová: druhá masérka do už vybraného času
           if (b.value === String(mid)) b.value = '';
-          else if (m.volne.includes(cas)) b.value = String(mid);
+          else if (!proc(m, m2(cas))) b.value = String(mid);
           else stav(m.jmeno + ' není v ' + cas + ' volná – vyberte jinou druhou masérku, nebo jiný čas u první.');
           kresli(); return;
         }
@@ -230,9 +233,67 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
         const t = e.target.closest('button[data-t]'); if (t) { f('cas').value = t.dataset.t; kresli(); return; }
         const hb = e.target.closest('.rr-bh button'); if (hb) { vyber(parseInt(hb.dataset.m), f('cas').value ? m2(f('cas').value) : null); return; }
         const col = e.target.closest('.rr-col'); if (!col) return;
+        if (e.target.closest('i.v') || Date.now() - poTahu < 400) return;   // klepnutí na vybraný blok / konec přetažení termín nemění
         const r = col.getBoundingClientRect(), od = m2(data.od);
         vyber(parseInt(col.dataset.m), od + Math.floor((e.clientY - r.top) / PX / 15) * 15);
       });
+
+      // ---- přesný čas: přetažení vybraného bloku (po 5 minutách, i k jiné masérce) a tlačítka ±5 / ±15 min ----
+      let poTahu = 0;
+      // je masérka v čase t (minuty) na celou masáž volná? vrací '' nebo důvod
+      function proc(m, t) {
+        const dl = mdelka(), e = t + dl;
+        if (t < m2(data.od)) return 'před otevírací dobou';
+        if (e > m2(data.zavreno)) return 'masáž by skončila po zavírací době (' + data.zavreno + ')';
+        if (data.ted >= 0 && t < data.ted) return 'ten čas už uplynul';
+        if ((data.plno || []).includes(hm(Math.floor(t / 15) * 15))) return 'masérny jsou v tu dobu plné';
+        if (m) {
+          if ((m.mimo || []).some(b => m2(b.od) < e && m2(b.do) > t)) return m.jmeno + ' v tu dobu nepracuje';
+          const k = m.bloky.find(b => m2(b.od) < e && m2(b.do) > t);
+          if (k) return m.jmeno + ' má ' + k.od.replace(/^0/, '') + '–' + k.do.replace(/^0/, '') + ' ' + k.kdo + ' (včetně přestávky)';
+        }
+        return '';
+      }
+      function nastavCas(t, mid) {   // zkusí nastavit přesný čas (a případně jinou první masérku); vrací true, když to šlo
+        const a = f('maserka_id'), b = f('maserka2_id'), n = pocet();
+        const m1 = n > 0 ? data.maserky.find(x => String(x.id) === String(mid != null ? mid : a.value)) : null;
+        let d = proc(m1, t);
+        if (!d && n >= 2 && b.value && String(m1 ? m1.id : '') !== b.value) d = proc(data.maserky.find(x => String(x.id) === b.value), t);
+        if (d) { stav('Na ' + hm(t).replace(/^0/, '') + ' to nejde: ' + d + '.'); return false; }
+        f('cas').value = hm(t); if (m1) { if (b.value === String(m1.id)) b.value = ''; a.value = String(m1.id); }
+        stav(''); return true;
+      }
+      $('rrPosun').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !data || !f('cas').value) return; nastavCas(m2(f('cas').value) + parseInt(b.dataset.p)); kresli(); });
+      let tah = null;
+      $('rrB').addEventListener('pointerdown', e => {
+        const el = e.target.closest('.rr-col i.v'); if (!el || !data) return;
+        const col = el.closest('.rr-col');
+        tah = { el, id: e.pointerId, dy: e.clientY - el.getBoundingClientRect().top, mid: parseInt(col.dataset.m), t: m2(f('cas').value), hyb: false, x0: e.clientX, y0: e.clientY };
+        try { el.setPointerCapture(e.pointerId); } catch (x) {}
+        e.preventDefault();
+      });
+      $('rrB').addEventListener('pointermove', e => {
+        if (!tah || e.pointerId !== tah.id) return;
+        if (!tah.hyb && Math.abs(e.clientX - tah.x0) + Math.abs(e.clientY - tah.y0) < 6) return;
+        tah.hyb = true; tah.el.classList.add('tah');
+        // sloupec pod prstem (u párové zůstává blok u své masérky – druhá se vybírá klepnutím)
+        let col = tah.el.closest('.rr-col');
+        if (pocet() < 2) { const pod = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest && x.closest('.rr-col')).find(Boolean); if (pod && pod !== col) { pod.appendChild(tah.el); col = pod; } }
+        const r = col.getBoundingClientRect(), od = m2(data.od), dl = mdelka();
+        let t = od + Math.round((e.clientY - tah.dy - r.top) / PX / 5) * 5;
+        t = Math.max(od, Math.min(t, m2(data.do) - dl));
+        tah.t = t; tah.mid = parseInt(col.dataset.m);
+        const m = data.maserky.find(x => x.id === tah.mid), d = proc(m, t);
+        tah.el.style.top = (t - od) * PX + 'px'; tah.el.textContent = hm(t).replace(/^0/, '') + '–' + hm(t + dl).replace(/^0/, '');
+        tah.el.classList.toggle('zle', !!d);
+      });
+      const konecTahu = e => {
+        if (!tah || e.pointerId !== tah.id) return;
+        const t = tah; tah = null;
+        if (t.hyb) { poTahu = Date.now(); if (e.type === 'pointerup') nastavCas(t.t, t.mid); }
+        kresli();
+      };
+      $('rrB').addEventListener('pointerup', konecTahu); $('rrB').addEventListener('pointercancel', konecTahu);
 
       $('rrB').addEventListener('keydown', e => { const col = e.target.closest('.rr-col'); if (col && data && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); vyber(parseInt(col.dataset.m), f('cas').value ? m2(f('cas').value) : null); } });
 
@@ -260,6 +321,7 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
           k.innerHTML = esc(den) + ' · ' + esc(cas.replace(/^0/, '')) + '–' + esc(hm(m2(cas) + delka()).replace(/^0/, '')) + (jm.length ? '<br>' + esc(jm.join(' + ')) : '') + '<br><span style="font-weight:500;font-size:1rem">' + esc(x.nazev + ' · ' + (x.popis || x.minuty + ' min')) + '</span>'
             + (pocet() >= 2 && jm.length < 2 ? '<br><span class="warn" style="font-size:.95rem">ještě druhou masérku</span>' : '');
         } else { k.className = 'rr-kdy neni'; k.textContent = x ? 'Klepněte do volného místa v rozpisu' : 'Vyberte masáž'; }
+        $('rrPosun').hidden = !(x && cas);
         const rucni = f('cena').value !== '';
         $('rrCena').textContent = f('platba').value === 'bonus' ? '0 Kč' : rucni ? kc(parseInt(f('cena').value) || 0) : x ? kc(x.cena) : '–';
         $('rrCenaP').textContent = 'Cena' + (f('sleva_kod').value.trim() && !rucni ? ' (sleva z kódu se odečte při uložení)' : '');
