@@ -124,10 +124,11 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
             <label style="margin-top:10px">Poznámka<input name="poznamka" value="<?= h($v['poznamka'] ?? '') ?>"></label>
           </details>
           <label class="check"><input type="checkbox" name="poslat_email" value="1" <?= !empty($v['poslat_email']) ? 'checked' : '' ?>> Poslat potvrzení e-mailem (když má e-mail)</label>
-          <div class="rr-dole"><div class="rr-dt" id="rrDoleT"></div><div class="rr-cena"><span class="muted small" id="rrCenaP">Cena</span><b id="rrCena">–</b></div>
-          <button class="rr-go">Uložit rezervaci</button></div>
         </aside>
       </div>
+      <?php /* spodní lišta musí být mimo pravý panel: ten se posouvá uvnitř (overflow) a Safari by v něm pevnou lištu ořízl */ ?>
+      <div class="rr-dole"><div class="rr-dt" id="rrDoleT"></div><div class="rr-cena"><span class="muted small" id="rrCenaP">Cena</span><b id="rrCena">–</b></div>
+        <button class="rr-go">Uložit rezervaci</button></div>
     </form>
     <script>
     (function () {
