@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rozesilky.php';   // Správa → Rozesílky (hromadné e-maily zákazníkům)
 // Nastavení: masérky, ceník, prahy štítků, uživatelé, fronta e-mailů.
 
 require_once __DIR__ . '/stranky_reklamy.php';
@@ -8,6 +9,7 @@ require_once __DIR__ . '/sluzby_web.php';   // texty služeb pro web (ceník)
 function stranka_nastaveni(array $u): void
 {
     if (($_GET['sekce'] ?? '') === 'reklamy') { stranka_reklamy($u); return; }
+    if (($_GET['sekce'] ?? '') === 'rozesilky') { stranka_rozesilky($u); return; }
     if (($_GET['sekce'] ?? '') === 'posta') { stranka_posta($u); return; }
     if (($_GET['sekce'] ?? '') === 'platby') { stranka_platby($u); return; }
     if (($_GET['sekce'] ?? '') === 'cenik_tisk') { stranka_cenik_tisk(); return; }
@@ -143,6 +145,7 @@ function stranka_nastaveni(array $u): void
     <p><a class="btn" href="/?r=aplikace">📲 Aplikace (instalace na PC, APK ke stažení, PIN Prodejny) →</a></p>
     <p><a class="btn" href="/?r=prehledy">📊 Přehledy (prodané poukazy, žádosti z webu, masáže po měsících) →</a></p>
     <p><a class="btn" href="/?r=recepce_hodnoceni">😊 Hodnocení recepce (tablet u vchodu) →</a></p>
+    <p><a class="btn" href="/?r=nastaveni&amp;sekce=rozesilky">✉️ Rozesílky zákazníkům (volná místa, pozvánky, přání, poděkování) →</a></p>
     <p><a class="btn" href="/?r=doklady">🧾 Doklady o zaplacení poukazů (firmy a účty, výpis pro účetní) →</a></p>
     <p><a class="btn" href="/?r=konkurence">🔎 Konkurence (ceny a hodnocení na Googlu, každé pondělí) →</a></p>
     <?php if (je_admin($u)): ?>

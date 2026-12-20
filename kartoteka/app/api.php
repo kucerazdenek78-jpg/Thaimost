@@ -56,6 +56,9 @@ function api_route(string $cesta): void
             'sluzby' => (object)sluzby_web()]);   // texty (cs + en/de) a ceny služeb z Nastavení → Ceník   // vlastní fotky služeb (Nastavení → Ceník) místo ilustračních
     }
 
+    // odhlášení z rozesílek (odkaz v patičce hromadných e-mailů) – veřejná stránka, ověřuje podpis adresy
+    if ($cesta === '/api/odhlasit' && ($m === 'GET' || $m === 'POST')) { require_once __DIR__ . '/rozesilky.php'; roz_odhlasit_stranka(); }
+
     if ($cesta === '/api/sluzby' && $m === 'GET') {
         $rows = q("SELECT v.id, v.popis, v.minuty, v.cena, s.nazev, s.kat, s.preklady FROM varianty v JOIN sluzby s ON s.id=v.sluzba_id
             WHERE v.aktivni=1 AND s.aktivni=1 ORDER BY s.poradi, v.poradi")->fetchAll();
