@@ -870,8 +870,10 @@ function stranka_rez_nova(array $u): void
             flash('Rezervace uložena.'); presmeruj('/?r=rezervace&id=' . $res[2]);
         }
     }
+    // tabletové zadání („nejdřív volné místo“, app/rez_rychla.php); klasický formulář zůstává na &klasik=1
+    if (empty($_GET['klasik']) && is_file(__DIR__ . '/rez_rychla.php')) { require_once __DIR__ . '/rez_rychla.php'; rez_rychla_stranka($v, $chyba, $kol); return; }
     hlavicka('Nová rezervace', ''); ?>
-    <h1>Nová rezervace</h1>
+    <h1>Nová rezervace <a class="muted small" href="/?r=rez_nova" style="font-weight:400">← zadání pro tablet</a></h1>
     <form method="post" class="card">
       <?= csrf_pole() ?>
       <?= chyba_html($chyba) ?>
