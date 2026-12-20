@@ -49,8 +49,14 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
       .rr-col.off{cursor:default}
       .rr-col i.v{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.rr-col i.v.tah{cursor:grabbing;opacity:.92}.rr-col i.v.zle{background:#b3261e}
       .rr-posun{display:flex;gap:6px;flex-wrap:wrap}.rr-posun .rr-c{min-height:44px;padding:0 12px;font-size:.95rem}
-      .rr-p{position:sticky;top:70px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 82px);overflow-y:auto;overscroll-behavior:contain}
-      @media (max-width:980px){.rr-p{position:static;max-height:none}}
+      .rr-p{position:sticky;top:88px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 190px);max-height:calc(100dvh - 190px);overflow-y:auto;overscroll-behavior:contain}
+      /* spodní lišta: cena a Uložit jsou vidět pořád, ať je formulář jakkoli dlouhý */
+      .rr-dole{position:fixed;left:0;right:0;bottom:0;z-index:55;background:var(--pap);border-top:1px solid var(--bd);box-shadow:0 -4px 14px rgba(0,0,0,.08);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:16px}
+      .rr-dole .rr-dt{flex:1 1 auto;min-width:0;font-size:1rem;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+      .rr-dole .rr-cena{flex:none;gap:10px}.rr-dole .rr-go{flex:none;width:min(320px,42vw)}
+      #rr{padding-bottom:96px}.aipom-btn{bottom:100px!important}
+      @media (max-width:980px){.rr-p{position:static;max-height:none;overflow:visible}}
+      @media (max-width:640px){.rr-dole .rr-dt{display:none}.rr-dole .rr-go{flex:1 1 auto;width:auto}}
       .rr-kdy{font-size:1.25rem;font-weight:700;line-height:1.3}.rr-kdy.neni{color:var(--mut);font-weight:500;font-size:1.05rem}
       .rr-p input[type=text],.rr-p input[type=search],.rr-p input[type=tel],.rr-p input[type=email],.rr-p input[type=number],.rr-p input:not([type]){min-height:48px;font-size:1.05rem;border-radius:12px;border:2px solid #d9cbb8}
       .rr-zv{display:flex;flex-direction:column;gap:6px;margin-top:6px}.rr-zv .rr-c{text-align:left;padding:6px 12px}
@@ -104,7 +110,10 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
           <div><p class="rr-t">Objednal se</p><div class="rr-r" id="rrZdroj">
             <?php foreach (['telefon' => 'Telefonicky', 'osobne' => 'Osobně', 'recepce' => 'Jinak'] as $k => $n): ?><button type="button" class="rr-c" data-k="<?= $k ?>"><?= $n ?></button><?php endforeach ?></div></div>
           <div><p class="rr-t">5 · Platba</p><div class="rr-r" id="rrPl">
-            <?php foreach (PLATBY as $k => $n): ?><button type="button" class="rr-c" data-k="<?= h($k) ?>"><?= h($k === '' ? 'Neurčeno' : $n) ?></button><?php endforeach ?></div></div>
+            <?php foreach (PLATBY as $k => $n): ?><button type="button" class="rr-c" data-k="<?= h($k) ?>"><?= h($k === '' ? 'Neurčeno' : $n) ?></button><?php endforeach ?></div>
+            <div id="rrPk" hidden style="margin-top:8px"><label>🎁 Kód poukazu nebo číslo objednávky <span class="muted small">(nepovinné – jen se poznamená, odečte se až při příchodu v detailu rezervace)</span>
+              <input name="poukaz_kod" id="rrPkKod" value="<?= h($v['poukaz_kod'] ?? '') ?>" maxlength="60" placeholder="např. 26210 nebo TM-26-ABCDE" autocapitalize="characters"></label>
+              <div class="small" id="rrPkInfo"></div></div></div>
           <details class="rr-d"<?= (($v['sleva_kod'] ?? '') !== '' || ($v['cena'] ?? '') !== '' || ($v['poznamka'] ?? '') !== '' || $init['maserna'] !== '' || $init['atm'] !== '' || ($v['delka'] ?? '') !== '') ? ' open' : '' ?>>
             <summary>Další: sleva, cena, masérna, poznámka</summary>
             <label>🏷 Slevový kód z e-mailu <span class="muted small">(bez razítka do kartičky)</span><input name="sleva_kod" value="<?= h($v['sleva_kod'] ?? '') ?>" maxlength="20" placeholder="SL-……" style="text-transform:uppercase"></label>
@@ -115,8 +124,8 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
             <label style="margin-top:10px">Poznámka<input name="poznamka" value="<?= h($v['poznamka'] ?? '') ?>"></label>
           </details>
           <label class="check"><input type="checkbox" name="poslat_email" value="1" <?= !empty($v['poslat_email']) ? 'checked' : '' ?>> Poslat potvrzení e-mailem (když má e-mail)</label>
-          <div class="rr-cena"><span class="muted" id="rrCenaP">Cena</span><b id="rrCena">–</b></div>
-          <button class="rr-go">Uložit rezervaci</button>
+          <div class="rr-dole"><div class="rr-dt" id="rrDoleT"></div><div class="rr-cena"><span class="muted small" id="rrCenaP">Cena</span><b id="rrCena">–</b></div>
+          <button class="rr-go">Uložit rezervaci</button></div>
         </aside>
       </div>
     </form>
@@ -322,18 +331,34 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
             + (pocet() >= 2 && jm.length < 2 ? '<br><span class="warn" style="font-size:.95rem">ještě druhou masérku</span>' : '');
         } else { k.className = 'rr-kdy neni'; k.textContent = x ? 'Klepněte do volného místa v rozpisu' : 'Vyberte masáž'; }
         $('rrPosun').hidden = !(x && cas);
+        const zj = (($('jmeno').value + ' ' + $('prijmeni').value).trim()) || $('tel').value.trim();
+        $('rrDoleT').textContent = [x && cas ? k.innerText.replace(/\n+/g, ' · ') : (x ? x.nazev + ' – vyberte čas' : 'Vyberte masáž'), zj || 'zákazník zatím nevybrán'].join(' · ');
         const rucni = f('cena').value !== '';
         $('rrCena').textContent = f('platba').value === 'bonus' ? '0 Kč' : rucni ? kc(parseInt(f('cena').value) || 0) : x ? kc(x.cena) : '–';
         $('rrCenaP').textContent = 'Cena' + (f('sleva_kod').value.trim() && !rucni ? ' (sleva z kódu se odečte při uložení)' : '');
       }
       f('sleva_kod').addEventListener('input', souhrn);
+      // poukaz: pole se ukáže u platby „Poukazem“ (nebo když už je kód vyplněný); kartotéka hned napíše, jestli ho zná a kolik na něm zbývá
+      const pk = $('rrPk'), pkK = $('rrPkKod'), pkI = $('rrPkInfo');
+      function pkUkaz() { pk.hidden = !(f('platba').value === 'poukaz' || pkK.value.trim() !== ''); }
+      $('rrPl').addEventListener('click', () => { pkUkaz(); if (f('platba').value === 'poukaz' && !pkK.value) pkK.focus(); });
+      let pt, ps = 0;
+      async function pkOver() {
+        const k = pkK.value.trim(); if (k.length < 3) { pkI.textContent = ''; return; }
+        const my = ++ps; let d = [];
+        try { d = (await (await fetch('/?r=hledej_zak&q=' + encodeURIComponent(k))).json()).filter(x => x.typ === 'poukaz'); } catch (e) {}
+        if (my !== ps) return;
+        pkI.innerHTML = d.length ? d.slice(0, 2).map(x => '✓ ' + esc(x.nazev) + ' – ' + esc(x.info)).join('<br>') : '<span class="warn">Takový poukaz v kartotéce není – zkontrolujte číslo (rezervaci jde uložit i tak).</span>';
+      }
+      pkK.addEventListener('input', () => { clearTimeout(pt); pt = setTimeout(pkOver, 350); });
+      pkUkaz(); if (pkK.value.trim()) pkOver();
 
       // ---- zákazník: hledání, karta, nový ----
       const q = $('rrQ'), zv = $('rrZv'), karta = $('rrKarta'), novy = $('rrNovy'), hled = $('rrHled'), tel = $('tel');
       function ukazKartu() {
         const jm = (($('jmeno').value + ' ' + $('prijmeni').value).trim()) || 'Zákazník';
         karta.innerHTML = '<b>' + esc(jm) + '</b><br>' + esc(tel.value) + ' <button type="button" class="btn" id="rrZmen" style="float:right;margin-top:-18px">změnit</button>';
-        karta.hidden = false; hled.hidden = true; novy.hidden = true; nactiInfo();
+        karta.hidden = false; hled.hidden = true; novy.hidden = true; nactiInfo(); souhrn();
       }
       function hledej() { karta.hidden = true; novy.hidden = true; hled.hidden = false; $('rrInfo').innerHTML = ''; }
       function novyZak(text) {
@@ -368,6 +393,7 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
         tel.value = x.telefon; $('jmeno').value = x.jmeno || ''; $('prijmeni').value = x.prijmeni || ''; $('email').value = x.email || '';
         zv.innerHTML = ''; q.value = ''; ukazKartu();
       });
+      ['tel', 'jmeno', 'prijmeni'].forEach(k => $(k).addEventListener('input', souhrn));
       // nový zákazník: když telefon už v kartotéce je, rovnou ho nabídnout (ať nevznikne dvakrát)
       let tt; tel.addEventListener('input', () => { clearTimeout(tt); tt = setTimeout(async () => {
         if (novy.hidden || tel.value.replace(/\D/g, '').length < 9) return;

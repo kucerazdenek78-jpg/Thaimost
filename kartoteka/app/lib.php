@@ -705,8 +705,9 @@ function poukaz_podle_kodu(string $k): ?array
     $klic = preg_replace('~[^A-Z0-9]~', '', strtoupper($k));
     if ($klic === '') return null;
     $ocisti = fn($sl) => "REPLACE(REPLACE(REPLACE(REPLACE(UPPER($sl),'-',''),' ',''),'/',''),'.','')";
-    // najde podle vlastního kódu poukazu i podle čísla předtištěného (fyzického) poukazu
-    return q1("SELECT * FROM poukazy WHERE {$ocisti('kod')}=? OR (cislo_tisteny<>'' AND {$ocisti('cislo_tisteny')}=?) ORDER BY id LIMIT 1", [$klic, $klic]);
+    // najde podle vlastního kódu poukazu, čísla objednávky (variabilní symbol – recepce ho píše na předtištěný poukaz) i čísla předtištěného poukazu
+    return q1("SELECT * FROM poukazy WHERE {$ocisti('kod')}=? OR (vs<>'' AND vs=?) OR (cislo_tisteny<>'' AND {$ocisti('cislo_tisteny')}=?)
+               ORDER BY CASE WHEN {$ocisti('kod')}=? THEN 0 WHEN vs=? THEN 1 ELSE 2 END, id DESC LIMIT 1", [$klic, $klic, $klic, $klic, $klic]);
 }
 
 /** Kód poukazu tak, jak se ukládá a hledá: velká písmena, bez mezer (i ručně opsané kódy z vytištěných poukazů). */

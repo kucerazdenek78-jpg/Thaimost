@@ -505,6 +505,8 @@ function rez_uloz(array $p, ?array $puvodni, bool $potvrdit): array
         zapis_log('rezervace_nova', "#$rid $zac");
     }
 
+    // kód dárkového poukazu nahlášený při objednání (telefon / recepce): jen se poznamená, odečte se až v detailu rezervace při příchodu
+    if (array_key_exists('poukaz_kod', $p)) q('UPDATE rezervace SET poukaz_kod=? WHERE id=?', [mb_substr(trim(preg_replace('~[\x00-\x1F\x7F]+~', ' ', (string)$p['poukaz_kod'])), 0, 60), $rid]);
     if ($slMenit && ($nova = $sleva ? (int)$sleva['id'] : 0) !== $slStara) {
         if ($slStara) q('UPDATE slevy SET rezervace_id=NULL, uplatneno=NULL WHERE id=? AND rezervace_id=?', [$slStara, $rid]);
         if ($nova) q('UPDATE slevy SET rezervace_id=?, uplatneno=? WHERE id=?', [$rid, nyni(), $nova]);
@@ -1055,7 +1057,9 @@ function zakaznik_panel(array $z, array $st, array $bonus, array $poukazy, ?arra
       <form method="post" class="inline">
         <?= csrf_pole() ?><input type="hidden" name="akce" value="poukaz">
         <h3>Uplatnit poukaz</h3>
-        <input name="kod" placeholder="TM-26-XXXXX" value="<?= h($poukazy[0]['kod'] ?? '') ?>">
+        <?php $pkNahl = preg_split('~[\s,;]+~', trim((string)($r['poukaz_kod'] ?? '')), -1, PREG_SPLIT_NO_EMPTY)[0] ?? ''; ?>
+        <?php if ($r['platba'] === 'poukaz' || $pkNahl !== ''): ?><p class="flash warn" style="margin:4px 0 8px">🎁 Poukaz ještě <b>není odečtený</b><?= $pkNahl !== '' ? ' (nahlášený kód ' . h($pkNahl) . ')' : '' ?>. Až zákazník přijde, klepněte na Uplatnit.</p><?php endif ?>
+        <input name="kod" placeholder="kód TM-26-XXXXX nebo číslo objednávky" value="<?= h($pkNahl !== '' ? $pkNahl : ($poukazy[0]['kod'] ?? '')) ?>">
         <input name="castka" type="number" placeholder="částka" value="<?= h($r['cena'] ?? '') ?>">
         <button class="btn">Uplatnit</button>
       </form>
