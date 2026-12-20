@@ -227,8 +227,28 @@ function doklad_ukazka_spust(): void
     @file_put_contents("$dir/doklad-ukazka.json", json_encode($v, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 }
 
+/** Ranní záloha platných poukazů e-mailem (PDF): jednou denně po 5:00 při prvním načtení stránky; běží až po odeslání odpovědi.
+ *  Ručně: soubor data/poukazy-zaloha.req (pošle hned). Výsledek posledního běhu je v data/poukazy-zaloha.json. */
+function poukazy_zaloha_tik(): void
+{
+    if (!function_exists('poukazy_zaloha_posli')) return;
+    $dir = dirname(cfg()['db_path']);
+    $rucne = is_file("$dir/poukazy-zaloha.req");
+    if ($rucne) @unlink("$dir/poukazy-zaloha.req");
+    elseif ((int)date('G') < 5 || nastaveni('poukazy_zaloha_den', '') === date('Y-m-d')) return;
+    q('INSERT INTO nastaveni(klic,hodnota) VALUES(?,?) ON CONFLICT(klic) DO UPDATE SET hodnota=excluded.hodnota', ['poukazy_zaloha_den', date('Y-m-d')]);
+    register_shutdown_function(function () use ($dir, $rucne) {
+        if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+        @ignore_user_abort(true); @set_time_limit(300);
+        try { [$pocet, $bajtu, $stavy] = poukazy_zaloha_posli(); $v = ['cas' => date('Y-m-d H:i:s'), 'rucne' => $rucne, 'poukazu' => $pocet, 'pdf_bajtu' => $bajtu, 'odeslano' => $stavy]; }
+        catch (Throwable $e) { $v = ['cas' => date('Y-m-d H:i:s'), 'chyba' => $e->getMessage()]; }
+        @file_put_contents("$dir/poukazy-zaloha.json", json_encode($v, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    });
+}
+
 function aktualizace_spust(): void
 {
+    try { poukazy_zaloha_tik(); } catch (Throwable $e) {}
     try { doklad_ukazka_spust(); } catch (Throwable $e) {}
     try { platby_zpetne_spust(); } catch (Throwable $e) {}
     try { zaplaceno_spust(); } catch (Throwable $e) {}

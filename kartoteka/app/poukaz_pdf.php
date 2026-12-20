@@ -591,6 +591,111 @@ function poukaz_pdf_tisk(array $p): string
     return $pdf . "trailer\n<< /Size " . (count($obj) + 1) . " /Root 1 0 R /Info 11 0 R >>\nstartxref\n$xref\n%%EOF\n";
 }
 
+// ---------------------------------------------------------------- záloha: všechny platné poukazy v jednom PDF
+
+/** Platné poukazy pro zálohu: objednané (i nezaplacené), zaplacené a vydané se zůstatkem; bez vzorových, zrušených a vyčerpaných. */
+function poukazy_zaloha_seznam(): array
+{
+    return q("SELECT * FROM poukazy WHERE zdroj<>'vzor' AND (stav IN ('objednano','zaplaceno') OR (stav='vydano' AND zustatek>0)) ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Záloha poukazů v jednom PDF: nejdřív seznam (A4), pak každý poukaz na vlastní stránce 210 × 100 mm – stejný jako ten,
+ * který dostává zákazník (podklad, texty, QR, číslo), takže jde znovu vytisknout nebo poslat. Podklad každého vzhledu je
+ * v souboru jen jednou, proto je soubor malý i pro stovky poukazů.
+ */
+function poukazy_zaloha_pdf(array $poukazy): string
+{
+    poukaz_podklady();
+    $n = fn(float $x) => poukaz_cislo($x);
+    $W = POUKAZ_SIRKA; $H = POUKAZ_VYSKA;
+    [$pismo, $objFont] = poukaz_pismo_objekty(3);
+    $obj = [1 => '', 2 => ''] + $pismo;
+    $dalsi = max(array_keys($obj)) + 1;
+    $strm = fn(string $c) => '<< /Filter /FlateDecode /Length ' . strlen($z = (string)gzcompress($c, 6)) . " >>\nstream\n$z\nendstream";
+    $kids = [];
+
+    // seznam (A4 na výšku)
+    $AW = 595.276; $AH = 841.89; $L = 36.0;
+    $txt = function (float $x, float $y, float $v, string $t, float $seda = 0.1, ?float $max = null) use ($AH) {
+        $t = poukaz_ocisti($t);
+        if ($max !== null) while ($t !== '' && poukaz_sirka($t, $v) > $max) $t = mb_substr($t, 0, -2) . '…';
+        return $t === '' ? '' : sprintf("BT /FT0 %s Tf %s g 1 0 0 1 %s %s Tm <%s> Tj ET\n", poukaz_cislo($v), poukaz_cislo($seda), poukaz_cislo($x), poukaz_cislo($AH - $y), poukaz_hex($t));
+    };
+    $stavy = ['objednano' => 'nezaplaceno', 'zaplaceno' => 'zaplaceno', 'vydano' => 'aktivní'];
+    $sl = [[$L, 'Obj. č.'], [84, 'Kód'], [164, 'Hodnota'], [216, 'Zůstatek'], [268, 'Stav'], [330, 'Platí do'], [384, 'Objednal'], [478, 'Na co']];
+    $naStr = 46; $stran = max(1, (int)ceil(count($poukazy) / $naStr));
+    $soucet = 0; foreach ($poukazy as $p) $soucet += (int)$p['zustatek'];
+    for ($st = 0; $st < $stran; $st++) {
+        $c = $txt($L, 44, 15, 'Thai Most – záloha platných dárkových poukazů');
+        $c .= $txt($L, 60, 9, 'Stav k ' . date('j. n. Y H:i') . ' · poukazů: ' . count($poukazy) . ' · zůstatek celkem: ' . number_format($soucet, 0, ',', ' ') . ' Kč · strana ' . ($st + 1) . ' z ' . $stran, 0.4);
+        $y = 82;
+        foreach ($sl as [$x, $h]) $c .= $txt($x, $y, 8, $h, 0.45);
+        $c .= sprintf("0.6 G 0.5 w %s %s m %s %s l S\n", $n($L), $n($AH - $y - 4), $n($AW - $L), $n($AH - $y - 4));
+        foreach (array_slice($poukazy, $st * $naStr, $naStr) as $p) {
+            $y += 15.5;
+            $c .= $txt($sl[0][0], $y, 8.5, poukaz_cislo_obj($p)) . $txt($sl[1][0], $y, 8.5, (string)$p['kod'])
+                . $txt($sl[2][0], $y, 8.5, number_format((int)$p['hodnota'], 0, ',', ' ') . ' Kč') . $txt($sl[3][0], $y, 8.5, number_format((int)$p['zustatek'], 0, ',', ' ') . ' Kč')
+                . $txt($sl[4][0], $y, 8.5, $stavy[$p['stav']] ?? (string)$p['stav'], $p['stav'] === 'objednano' ? 0.45 : 0.1)
+                . $txt($sl[5][0], $y, 8.5, $p['platnost_do'] ? date('j. n. Y', strtotime((string)$p['platnost_do'])) : '—')
+                . $txt($sl[6][0], $y, 8.5, trim((string)$p['objednal_jmeno']) ?: '—', 0.1, 90) . $txt($sl[7][0], $y, 8.5, trim((string)$p['sluzba_text']) ?: 'hodnota', 0.3, $AW - $L - 478);
+        }
+        $obj[$dalsi] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$n($AW)} {$n($AH)}] /Contents " . ($dalsi + 1) . " 0 R /Resources << /Font << /FT0 $objFont 0 R >> /ProcSet [/PDF /Text] >> >>";
+        $obj[$dalsi + 1] = $strm($c);
+        $kids[] = "$dalsi 0 R"; $dalsi += 2;
+    }
+
+    // poukazy – podklad každého vzhledu jako jeden sdílený obrázek
+    $obrazky = [];
+    foreach ($poukazy as $p) {
+        $jpg = poukaz_motiv_jpg(poukaz_motiv($p)) ?? dirname(__DIR__) . '/public/poukaz-pozadi.jpg';
+        if (!isset($obrazky[$jpg])) {
+            $info = is_file($jpg) ? getimagesize($jpg) : false;
+            if ($info && $info[2] === IMAGETYPE_JPEG) {
+                $obr = (string)file_get_contents($jpg);
+                $cs = ($info['channels'] ?? 3) === 1 ? '/DeviceGray' : '/DeviceRGB';
+                $obj[$dalsi] = "<< /Type /XObject /Subtype /Image /Width $info[0] /Height $info[1] /ColorSpace $cs /BitsPerComponent 8 /Filter /DCTDecode /Length " . strlen($obr) . " >>\nstream\n$obr\nendstream";
+                $obrazky[$jpg] = $dalsi++;
+            } else $obrazky[$jpg] = 0;   // podklad chybí – stránka bude jen s texty
+        }
+        $im = $obrazky[$jpg];
+        $c = ($im ? "q {$n($W)} 0 0 {$n($H)} 0 0 cm /Im1 Do Q\n" : '') . poukaz_vrstva($p);
+        $obj[$dalsi] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$n($W)} {$n($H)}] /Contents " . ($dalsi + 1) . " 0 R /Resources << /Font << /FT0 $objFont 0 R >>"
+            . ($im ? " /XObject << /Im1 $im 0 R >>" : '') . ' /ProcSet [/PDF /Text /ImageC] >> >>';
+        $obj[$dalsi + 1] = $strm($c);
+        $kids[] = "$dalsi 0 R"; $dalsi += 2;
+    }
+    $obj[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+    $obj[2] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . count($kids) . ' >>';
+    $obj[$dalsi] = '<< /Title (Thai Most - zaloha poukazu ' . date('Y-m-d') . ') /Producer (kartoteka Thai Most) /CreationDate (D:' . date('YmdHis') . ') >>';
+    ksort($obj);
+    $pdf = "%PDF-1.5\n%\xE2\xE3\xCF\xD3\n"; $off = [];
+    foreach ($obj as $i => $o2) { $off[$i] = strlen($pdf); $pdf .= "$i 0 obj\n$o2\nendobj\n"; }
+    $xref = strlen($pdf);
+    $pdf .= "xref\n0 " . (count($obj) + 1) . "\n0000000000 65535 f \n";
+    foreach ($off as $o2) $pdf .= sprintf("%010d 00000 n \n", $o2);
+    return $pdf . "trailer\n<< /Size " . (count($obj) + 1) . " /Root 1 0 R /Info $dalsi 0 R >>\nstartxref\n$xref\n%%EOF\n";
+}
+
+/** Pošle zálohu platných poukazů (PDF) na adresy pro upozornění (Správa → Pošta). Vrací [počet poukazů, velikost PDF, [adresa => stav]]. */
+function poukazy_zaloha_posli(): array
+{
+    $pk = poukazy_zaloha_seznam();
+    $pdf = poukazy_zaloha_pdf($pk);
+    $soucet = 0; $nezapl = 0;
+    foreach ($pk as $p) { $soucet += (int)$p['zustatek']; if ($p['stav'] === 'objednano') $nezapl++; }
+    $txt = "Ranní záloha dárkových poukazů z kartotéky – stav k " . date('j. n. Y H:i') . ".\n\n"
+        . 'Platných poukazů: ' . count($pk) . " (z toho nezaplacených objednávek: $nezapl)\nZůstatek celkem: " . number_format($soucet, 0, ',', ' ') . " Kč\n\n"
+        . "V příloze je PDF: na prvních stranách seznam (číslo objednávky, kód, hodnota, zůstatek, stav, platnost), za ním každý poukaz na vlastní stránce\n"
+        . "tak, jak ho dostal zákazník – dá se znovu vytisknout nebo poslat. Zrušené a vyčerpané poukazy v záloze nejsou.\n";
+    $stavy = [];
+    foreach (posta_upozorneni() as $adr) {
+        $eid = posli_email($adr, 'Záloha poukazů ' . date('j. n. Y') . ' – ' . count($pk) . ' platných', $txt, ['nazev' => 'zaloha-poukazu-' . date('Y-m-d') . '.pdf', 'mime' => 'application/pdf', 'obsah' => $pdf], 'interni');
+        $stavy[$adr] = $eid ? (string)(q1('SELECT stav FROM emaily WHERE id=?', [$eid])['stav'] ?? '') : 'neplatná adresa';
+    }
+    return [count($pk), strlen($pdf), $stavy];
+}
+
 /** Název souboru pro stažení / přílohu ($tisk = verze pro tiskárnu). */
 function poukaz_soubor(array $p, bool $tisk = false): string
 {

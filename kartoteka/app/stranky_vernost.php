@@ -515,6 +515,17 @@ body{margin:0;background:#eee;font:16px/1.4 system-ui,sans-serif;color:#3b2a18}
 /** PDF poukazu: originální návrh s vyplněnými políčky (zobrazí se v prohlížeči; s &stahnout=1 se stáhne; s &tisk=1 verze pro tiskárnu). */
 function stranka_poukaz_pdf(array $u): void
 {
+    if (isset($_GET['zaloha'])) {   // záloha všech platných poukazů v jednom PDF (jen správce) – totéž chodí každé ráno e-mailem
+        if (!je_admin($u)) { http_response_code(403); exit('Jen pro správce.'); }
+        @set_time_limit(300);
+        try { $pdf = poukazy_zaloha_pdf(poukazy_zaloha_seznam()); } catch (Throwable $e) { http_response_code(500); exit('Zálohu se nepodařilo vytvořit: ' . h($e->getMessage())); }
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="zaloha-poukazu-' . date('Y-m-d') . '.pdf"');
+        header('Content-Length: ' . strlen($pdf));
+        header('Cache-Control: private, no-store');
+        echo $pdf;
+        exit;
+    }
     $p = q1('SELECT * FROM poukazy WHERE id=?', [(int)($_GET['id'] ?? 0)]);
     if (!$p) { http_response_code(404); exit('Poukaz nenalezen.'); }
     $tisk = isset($_GET['tisk']) && je_admin($u);   // &tisk=1 = verze pro tiskárnu (spadávka 3 mm, ořezové značky), jen správce
