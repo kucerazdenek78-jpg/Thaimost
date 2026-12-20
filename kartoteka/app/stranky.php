@@ -579,7 +579,7 @@ function rez_formular(array $v, bool $novy, string $tlacitko, int $rezId = 0): v
         <label>Platba<select name="platba"><?= moznosti(PLATBY, $v['platba'] ?? '') ?></select></label>
         <label>Cena (Kč)<input type="number" name="cena" value="<?= h($v['cena'] ?? '') ?>" placeholder="podle ceníku"></label>
       </div>
-      <?php $slKod = (string)($v['sleva_kod'] ?? (!empty($v['sleva_id']) ? qv('SELECT kod FROM slevy WHERE id=?', [(int)$v['sleva_id']]) : '')); ?>
+      <?php $slKod = (string)($v['sleva_kod'] ?? ($rezId ? qv('SELECT s.kod FROM slevy s JOIN rezervace r ON r.sleva_id=s.id WHERE r.id=?', [$rezId]) : '')); ?>
       <label>🏷 Slevový kód z e-mailu <span class="muted">(nepovinné – sleva se odečte z ceny podle ceníku; za masáž se slevou se nedává razítko do kartičky)</span>
         <input name="sleva_kod" value="<?= h($slKod) ?>" maxlength="20" placeholder="např. SL-7KQ2MX" autocomplete="off" style="max-width:240px;text-transform:uppercase"></label>
       <?php $skup = prichody_skupiny(); ?>
