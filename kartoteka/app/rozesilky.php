@@ -278,9 +278,35 @@ function roz_davka(int $max = ROZ_DAVKA): int
     return $n;
 }
 
+/** Zkušební e-mail salonu bez přihlášení do kartotéky: soubor data/rozesilka-zkouska.req (obsah = část názvu připraveného e-mailu,
+ *  prázdné = první). Pošle ho jen na adresy pro upozornění (Správa → Pošta) s předmětem „ZKOUŠKA“, slevový kód je ukázkový.
+ *  Zákazníkům nejde nic. Výsledek: data/rozesilka-zkouska.json. */
+function roz_zkouska_spust(): void
+{
+    $dir = dirname(cfg()['db_path']);
+    $f = "$dir/rozesilka-zkouska.req";
+    if (!is_file($f)) return;
+    $c = trim((string)@file_get_contents($f));
+    @unlink($f);
+    roz_tabulky();
+    $v = ['cas' => date('Y-m-d H:i:s')];
+    $s = $c !== '' ? q1('SELECT * FROM rozesilky_sablony WHERE nazev LIKE ? ORDER BY poradi LIMIT 1', ['%' . $c . '%']) : q1('SELECT * FROM rozesilky_sablony ORDER BY poradi LIMIT 1');
+    if (!$s) $v['chyba'] = 'připravený e-mail nenalezen';
+    else {
+        $v['sablona'] = $s['nazev'];
+        foreach (posta_upozorneni() as $adr) {
+            $eid = roz_posli($s, $adr, 'ZKOUŠKA: ' . $s['predmet'], roz_sleva_ukazka($s));
+            $st = $eid ? q1('SELECT stav, chyba FROM emaily WHERE id=?', [$eid]) : null;
+            $v['odeslano'][$adr] = ($st['stav'] ?? 'neplatná adresa') . (($st['chyba'] ?? '') !== '' ? ': ' . $st['chyba'] : '');
+        }
+    }
+    @file_put_contents("$dir/rozesilka-zkouska.json", json_encode($v, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+}
+
 /** Průběžné odesílání: volá se při každém načtení stránky, pošle dávku nejvýš jednou za minutu, až po odeslání odpovědi. */
 function roz_tik(): void
 {
+    try { roz_zkouska_spust(); } catch (Throwable $e) { error_log('zkouška rozesílky: ' . $e->getMessage()); }
     $posl = (int)nastaveni('rozesilky_tik', '0');
     if (time() - $posl < 60) return;
     try { if (!q1("SELECT 1 FROM rozesilky WHERE stav='odesila' LIMIT 1")) return; } catch (Throwable $e) { return; }   // tabulky ještě nejsou = žádná rozesílka
