@@ -488,7 +488,19 @@ function poukaz_po_zaplaceni(int $pid): string
     return 'odeslání poukazu selhalo: ' . $txt;
 }
 
-/** Platby, za které se dává razítko (masáž na poukaz jen když je to v nastavení zapnuté). */
+/** Slevový kód z rozesílky, jak ho recepce opíše z e-mailu (velká písmena, bez mezer). */
+function sleva_kod_norm(string $k): string { return strtoupper(preg_replace('~[^A-Za-z0-9-]~', '', $k)); }
+
+/** Platné a ještě neuplatněné slevy zákazníka (podle karty zákazníka nebo jeho e-mailu). */
+function slevy_zakaznika(array $z): array
+{
+    try {
+        return q("SELECT * FROM slevy WHERE rezervace_id IS NULL AND plati_do>=? AND (zakaznik_id=? OR (email<>'' AND LOWER(email)=?)) ORDER BY plati_do",
+            [date('Y-m-d'), (int)$z['id'], mb_strtolower(trim((string)($z['email'] ?? ''))) ?: '-'])->fetchAll();
+    } catch (Throwable $e) { return []; }
+}
+
+/** Platby, za které se dává razítko (masáž na poukaz jen když je to v nastavení zapnuté). Masáž se slevou z e-mailu (sleva_id) razítko nedostává. */
 function bonus_platby(): array
 {
     $p = ['hotove', 'karta', 'prevod'];
@@ -509,7 +521,7 @@ function pap_neorazitkovane(array $z): array
     foreach (q("SELECT r.id, r.zacatek, r.platba, s.nazev AS sluzba, v.popis AS var_popis FROM rezervace r
         LEFT JOIN varianty v ON v.id=r.varianta_id LEFT JOIN sluzby s ON s.id=v.sluzba_id
         WHERE r.zakaznik_id=? AND r.pap_razitko IS NULL AND r.zacatek>=? AND r.zacatek<=?
-          AND (r.stav='probehlo' OR r.stav='potvrzeno') AND (r.platba IN ($in) OR r.platba='bonus')
+          AND (r.stav='probehlo' OR r.stav='potvrzeno') AND (r.platba IN ($in) OR r.platba='bonus') AND r.sleva_id IS NULL
         ORDER BY r.zacatek", [$z['id'], $z['pap_karta_od'], nyni()])->fetchAll() as $r)
         $o[] = ['typ' => 'rez', 'id' => (int)$r['id'], 'kdy' => $r['zacatek'], 'zdarma' => $r['platba'] === 'bonus',
                 'popis' => trim(($r['sluzba'] ?? 'masáž') . ' ' . ($r['var_popis'] ?? ''))];
@@ -581,7 +593,7 @@ function zakaznik_bonus(array $z): array
 
     // chronologický seznam bonusových událostí (zaplacené proběhlé masáže + nákupy poukazů)
     $ud = [];
-    foreach (q("SELECT zacatek AS kdy FROM rezervace WHERE zakaznik_id=? AND stav='probehlo' AND platba IN ($in)", [$z['id']])->fetchAll() as $r)
+    foreach (q("SELECT zacatek AS kdy FROM rezervace WHERE zakaznik_id=? AND stav='probehlo' AND platba IN ($in) AND sleva_id IS NULL", [$z['id']])->fetchAll() as $r)
         $ud[] = (string)$r['kdy'];
     try {
         foreach (q("SELECT vytvoreno AS kdy FROM poukazy WHERE razitko_zak_id=? AND stav IN ('zaplaceno','vydano','uplatneno')", [$z['id']])->fetchAll() as $p)

@@ -26,7 +26,7 @@ function q(string $sql, array $p = []): PDOStatement
 function q1(string $sql, array $p = []): ?array { $r = q($sql, $p)->fetch(); return $r ?: null; }
 function qv(string $sql, array $p = []) { $r = q($sql, $p)->fetchColumn(); return $r === false ? null : $r; }
 
-const DB_VERZE = 27;
+const DB_VERZE = 28;
 
 /** Migrace běží v jedné transakci a po získání zámku se verze ověří znovu (souběžné první požadavky). */
 function migrate(PDO $pdo): void
@@ -126,6 +126,16 @@ function migrate(PDO $pdo): void
                 $t = str_replace(["\xc2\xa0", "\t", "\r"], ' ', $r['predmet'] . "\n" . $r['text']);
                 if (preg_match('~Na\s+účet\s*:?\s*((?:\d{1,6}-)?\d{2,10}\s?/\s?\d{4})~iu', $t, $m)) $up->execute([preg_replace('~\s+~', '', $m[1]), $r['id']]);
             }
+        }
+        if ($ver < 28) {   // v28: slevové kódy z rozesílek (jedna masáž se slevou, bez razítka do věrnostní kartičky)
+            $pdo->exec("CREATE TABLE slevy (
+                id INTEGER PRIMARY KEY, kod TEXT NOT NULL UNIQUE, procent INTEGER NOT NULL, plati_do TEXT NOT NULL,
+                email TEXT NOT NULL DEFAULT '', zakaznik_id INTEGER, rozesilka_id INTEGER, rezervace_id INTEGER, uplatneno TEXT,
+                vytvoreno TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+            )");
+            $pdo->exec('CREATE INDEX slevy_zakaznik ON slevy(zakaznik_id)');
+            $pdo->exec('CREATE INDEX slevy_rozesilka ON slevy(rozesilka_id, email)');
+            $pdo->exec('ALTER TABLE rezervace ADD COLUMN sleva_id INTEGER');
         }
         $pdo->exec('PRAGMA user_version = ' . DB_VERZE);
         $pdo->exec('COMMIT');

@@ -439,6 +439,27 @@ function rez_uloz(array $p, ?array $puvodni, bool $potvrdit): array
         $cena = 0;
     }
 
+    // sleva z rozesílky (kód z e-mailu): platí na jednu masáž, odečte se z ceny a za tu masáž se nedává razítko
+    $slMenit = array_key_exists('sleva_kod', $p); $sleva = null; $slStara = (int)($puvodni['sleva_id'] ?? 0);
+    if ($slMenit) {
+        $kod = sleva_kod_norm((string)$p['sleva_kod']);
+        $plna = (int)$var['cena'];
+        if ($kod !== '') {
+            $sleva = q1('SELECT * FROM slevy WHERE kod=?', [$kod]);
+            if (!$sleva) return ["Slevový kód „{$kod}“ v kartotéce není. Zkontrolujte ho podle e-mailu zákazníka, nebo pole nechte prázdné.", []];
+            if ($sleva['rezervace_id'] && (int)$sleva['rezervace_id'] !== (int)($puvodni['id'] ?? 0))
+                return ["Slevový kód {$kod} už byl uplatněn" . ($sleva['uplatneno'] ? ' (' . date('j. n. Y', strtotime($sleva['uplatneno'])) . ')' : '') . '. Platí jen na jednu masáž.', []];
+            if ($platba === 'bonus') return ['Slevu z e-mailu nejde spojit s masáží zdarma z věrnostní kartičky. Kód smažte, nebo zvolte jinou platbu.', []];
+            if (empty($p['presto'])) {
+                if ($sleva['plati_do'] < $p['datum']) return ["Slevový kód {$kod} platil jen do " . date('j. n. Y', strtotime($sleva['plati_do'])) . '. Kód smažte, nebo zaškrtněte „Přesto uložit“.', []];
+                if ($sleva['zakaznik_id'] && (int)$sleva['zakaznik_id'] !== $zid) return ["Slevový kód {$kod} byl poslán jinému zákazníkovi. Kód smažte, nebo zaškrtněte „Přesto uložit“.", []];
+            }
+            if ((int)$sleva['id'] !== $slStara && (($p['cena'] ?? '') === '' || (int)$p['cena'] === $plna)) $cena = (int)round($plna * (100 - (int)$sleva['procent']) / 100);
+        } elseif ($slStara && ($st = q1('SELECT procent FROM slevy WHERE id=?', [$slStara])) && (int)($p['cena'] ?? -1) === (int)round($plna * (100 - (int)$st['procent']) / 100)) {
+            $cena = $plna;   // sleva zrušena: cena zpět podle ceníku
+        }
+    }
+
     // masérna: zvolená ve formuláři (prázdné = vybere kartotéka). Musí se služba do ní vejít a být v tu dobu volná.
     $maserna = array_key_exists('maserna', $p) ? (string)$p['maserna'] : null;
     // atmosféra (projekce a hudba) je jen v tematické masérně: ta musí být zvolená (nebo automaticky) a v tu dobu volná
@@ -484,6 +505,13 @@ function rez_uloz(array $p, ?array $puvodni, bool $potvrdit): array
         zapis_log('rezervace_nova', "#$rid $zac");
     }
 
+    if ($slMenit && ($nova = $sleva ? (int)$sleva['id'] : 0) !== $slStara) {
+        if ($slStara) q('UPDATE slevy SET rezervace_id=NULL, uplatneno=NULL WHERE id=? AND rezervace_id=?', [$slStara, $rid]);
+        if ($nova) q('UPDATE slevy SET rezervace_id=?, uplatneno=? WHERE id=?', [$rid, nyni(), $nova]);
+        q('UPDATE rezervace SET sleva_id=? WHERE id=?', [$nova ?: null, $rid]);
+        zapis_log('rezervace_sleva', "#$rid " . ($nova ? "kód $sleva[kod] ($sleva[procent] %)" : 'sleva zrušena'));
+    }
+
     if ($stav === 'potvrzeno' && !empty($p['poslat_email'])) posli_potvrzeni($rid);
     return [null, [], $rid];
 }
@@ -495,8 +523,14 @@ function rez_zmen_stav(array $r, string $novy, bool $poslatEmail = false, string
     q('UPDATE rezervace SET stav=?, zmeneno=?, zmenil=? WHERE id=?', [$novy, nyni(), kdo(), $id]);
     zapis_log('rezervace_stav', "#$id $novy");
     // klient nepřišel / zrušil: stáhnout masáž z tabletu, pokud tam čeká
-    if (in_array($novy, ['neprisel', 'zruseno_vcas', 'zruseno_pozde', 'odmitnuto'], true))
+    if (in_array($novy, ['neprisel', 'zruseno_vcas', 'zruseno_pozde', 'odmitnuto'], true)) {
         q("UPDATE sezeni SET stav='zruseno', zavreno=? WHERE rezervace_id=? AND stav='cekani'", [nyni(), $id]);
+        // masáž se nekonala: slevový kód z e-mailu se uvolní, zákazník ho může použít jindy
+        if ($sl = (int)qv('SELECT sleva_id FROM rezervace WHERE id=?', [$id])) {
+            q('UPDATE slevy SET rezervace_id=NULL, uplatneno=NULL WHERE id=? AND rezervace_id=?', [$sl, $id]);
+            q('UPDATE rezervace SET sleva_id=NULL WHERE id=?', [$id]);
+        }
+    }
     if ($novy === 'odmitnuto' && ($r['email'] ?? '') && $poslatEmail)
         posli_email($r['email'], 'Thai Most – k vaší žádosti o termín',
             "Dobrý den,\n\nomlouváme se, ale požadovaný termín ($r[preferovano]) už nemáme volný."
@@ -545,6 +579,9 @@ function rez_formular(array $v, bool $novy, string $tlacitko, int $rezId = 0): v
         <label>Platba<select name="platba"><?= moznosti(PLATBY, $v['platba'] ?? '') ?></select></label>
         <label>Cena (Kč)<input type="number" name="cena" value="<?= h($v['cena'] ?? '') ?>" placeholder="podle ceníku"></label>
       </div>
+      <?php $slKod = (string)($v['sleva_kod'] ?? (!empty($v['sleva_id']) ? qv('SELECT kod FROM slevy WHERE id=?', [(int)$v['sleva_id']]) : '')); ?>
+      <label>🏷 Slevový kód z e-mailu <span class="muted">(nepovinné – sleva se odečte z ceny podle ceníku; za masáž se slevou se nedává razítko do kartičky)</span>
+        <input name="sleva_kod" value="<?= h($slKod) ?>" maxlength="20" placeholder="např. SL-7KQ2MX" autocomplete="off" style="max-width:240px;text-transform:uppercase"></label>
       <?php $skup = prichody_skupiny(); ?>
       <div class="grid3 obs-vyber">
         <?php if ($skup): ?><label>Masérna<select name="maserna"><?= moznosti(['' => 'automaticky (vybere kartotéka)'] + array_map(fn($t) => (trim($t[0]['skupina']) ?: $t[0]['nazev']) . (count($t) > 1 ? ' (duo)' : '') . (array_filter($t, fn($x) => !empty($x['wellness'])) ? ' ♨' : '') . (array_filter($t, fn($x) => !empty($x['tematicka'])) ? ' ✨' : ''), $skup), (string)($v['maserna'] ?? '')) ?></select></label><?php endif ?>
@@ -991,6 +1028,9 @@ function zakaznik_panel(array $z, array $st, array $bonus, array $poukazy, ?arra
       <p><b>Bonus:</b> <?= bonus_html($bonus) ?></p>
       <?php foreach ($poukazy as $p): ?>
         <p class="tag poukaz">🎁 <a href="/?r=poukaz&id=<?= $p['id'] ?>"><?= h($p['kod']) ?></a> · zbývá <?= kc($p['zustatek']) ?><?= $p['platnost_do'] ? ' · do ' . h(date('j. n. Y', strtotime($p['platnost_do']))) : '' ?></p>
+      <?php endforeach ?>
+      <?php foreach (slevy_zakaznika($z) as $sl): ?>
+        <p class="tag poukaz">🏷 Sleva <?= (int)$sl['procent'] ?> % z e-mailu · kód <b><?= h($sl['kod']) ?></b> · do <?= h(date('j. n. Y', strtotime($sl['plati_do']))) ?> · bez razítka</p>
       <?php endforeach ?>
       <p class="muted small"><?= $st['pocet'] ?> návštěv<?= $st['posledni'] ? ' · naposledy ' . h(datum_cz($st['posledni']['zacatek'], false)) . ' (' . h($st['posledni']['sluzba'] . ' ' . $st['posledni']['var_popis']) . ', ' . h($st['posledni']['maserka'] ?? '—') . ')' : '' ?>
         <?= $st['interval'] ? " · chodí cca po $st[interval] dnech" : '' ?></p>

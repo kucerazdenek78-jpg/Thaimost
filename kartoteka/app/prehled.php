@@ -618,7 +618,7 @@ function pap_dnes_banner(): void
         $in = "'" . implode("','", bonus_platby()) . "'";
         $rows = q("SELECT r.id, r.zacatek, r.platba, z.jmeno, z.prijmeni, z.telefon FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id
             WHERE z.pap_karta_od IS NOT NULL AND r.pap_razitko IS NULL AND r.zacatek>=z.pap_karta_od AND r.zacatek<=? AND r.zacatek>=?
-              AND r.stav IN ('probehlo','potvrzeno') AND (r.platba IN ($in) OR r.platba='bonus') ORDER BY r.zacatek",
+              AND r.stav IN ('probehlo','potvrzeno') AND (r.platba IN ($in) OR r.platba='bonus') AND r.sleva_id IS NULL ORDER BY r.zacatek",
             [nyni(), date('Y-m-d 00:00:00')])->fetchAll();
     } catch (Throwable $e) { return; }
     if (!$rows) return; ?>
