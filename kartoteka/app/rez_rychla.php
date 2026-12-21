@@ -57,6 +57,8 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
       #rr{padding-bottom:96px}.aipom-btn{bottom:100px!important}
       @media (max-width:980px){.rr-p{position:static;max-height:none;overflow:visible}}
       @media (max-width:640px){.rr-dole .rr-dt{display:none}.rr-dole .rr-go{flex:1 1 auto;width:auto}}
+      /* mobil: dole je navigace kartotéky (64 px), lišta s Uložit sedí těsně nad ní */
+      @media (max-width:760px){.rr-dole{bottom:calc(64px + env(safe-area-inset-bottom,0px));padding:8px 10px}#rr{padding-bottom:88px}.aipom-btn{bottom:calc(150px + env(safe-area-inset-bottom,0px))!important}}
       .rr-kdy{font-size:1.25rem;font-weight:700;line-height:1.3}.rr-kdy.neni{color:var(--mut);font-weight:500;font-size:1.05rem}
       .rr-p input[type=text],.rr-p input[type=search],.rr-p input[type=tel],.rr-p input[type=email],.rr-p input[type=number],.rr-p input:not([type]){min-height:48px;font-size:1.05rem;border-radius:12px;border:2px solid #d9cbb8}
       .rr-zv{display:flex;flex-direction:column;gap:6px;margin-top:6px}.rr-zv .rr-c{text-align:left;padding:6px 12px}
