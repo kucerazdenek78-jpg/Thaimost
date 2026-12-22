@@ -129,7 +129,7 @@
     ["vanocni-1", "Vánoční lotos", "vanocni"], ["vanocni-2", "Vánoční wellness", "vanocni"],
     ["vanocni-3", "Vánoční krémová", "vanocni"], ["vanocni-4", "Vánoční teaková", "vanocni"]
   ];
-  const vzhledObr = k => ROOT + "assets/img/poukaz-vzhled/" + k + ".jpg";
+  const vzhledObr = k => ROOT + "assets/img/poukaz-vzhled/" + k + ".jpg?v=20261222";
   /* Platba podle převzetí: osobně v salonu = jen hotově při vyzvednutí; e-mailem = převodem s QR (když má kartotéka účet) */
   function nabidniPrevod() {
     /* e-mailem = VŽDY převodem/QR (poukaz se na prodejně netiskne, hotově zaplatit nejde); hotově jen předtištěný poukaz s vyzvednutím na prodejně */

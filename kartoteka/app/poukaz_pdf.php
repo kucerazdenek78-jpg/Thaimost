@@ -246,14 +246,14 @@ const POUKAZ_PODKLADY = [   // cesta v kartotéce => SHA-256
     'public/poukaz-pozadi.jpg' => '0ad6943bfd6834cc3bdca949f16c3c1d1fad0de53447c1164dd57bf59b437ec1',
     'app/qrcode.php' => '839337a00e1ab8be1916ab20702d724aa41cdd7991dd7fc8187ffbc602998b4e',   // knihovna QR (MIT)
     // vzhledy poukazu (JPEG 210×100 mm) – stáhnou se při prvním použití (nelze přes textový deploy)
-    'app/poukaz/motivy/poukaz-darkovy-1.jpg' => '6db8b4195a57a1f910afbb19048b4dc29f8af91142efbb552b0ec05c07b2c644',
-    'app/poukaz/motivy/poukaz-darkovy-2.jpg' => 'a1cefdb1a7283d6a218ff0773f1fd50e09cb7218221282e3efa8ed39179591ed',
+    'app/poukaz/motivy/poukaz-darkovy-1.jpg' => 'c567c21cb616314fc09a679f3a8d8c9846d4733a1ce811be3fe5d58a54db89cc',
+    'app/poukaz/motivy/poukaz-darkovy-2.jpg' => '912022c63b1f2a076591185ce9138c5812623da875c9b8bce0e0916ecdbe7f64',
     'app/poukaz/motivy/poukaz-darkovy-3.jpg' => '85b14012b52e7e90868925352e8bb9111f678fd11e86b7fe1ac71d2181cfb219',
     'app/poukaz/motivy/poukaz-darkovy-4.jpg' => '1c44651f14178ddcde0fdcbda9bbf0136d1cb3b40a70668305751063354ff2a0',
-    'app/poukaz/motivy/poukaz-vanocni-1.jpg' => '5c06fd3db82549c80d2724d11bd8b0091bb688589bffe2f50479f769c70f2420',
-    'app/poukaz/motivy/poukaz-vanocni-2.jpg' => 'a410d530d97398c1429a076fdc7a032c3ce87cdfae674b2adfb5cd01e8823657',
-    'app/poukaz/motivy/poukaz-vanocni-3.jpg' => 'b9aa797bf9de65df6debc322dca2634f0a3e7ffaad9efcba76004502d2ff604c',
-    'app/poukaz/motivy/poukaz-vanocni-4.jpg' => 'd2d088240c8de92f508f4e1b739b0a077508ef35f8e8fb90b451e792bc4396cd',
+    'app/poukaz/motivy/poukaz-vanocni-1.jpg' => '1f5f9c8612695be98b48139429ea60eec2062889765584dca820cf29b988e358',
+    'app/poukaz/motivy/poukaz-vanocni-2.jpg' => '6c69d6e459b75c4938d42edef5bb0f08873ed7eb592d2448f6e05b7b1c744ad6',
+    'app/poukaz/motivy/poukaz-vanocni-3.jpg' => 'd8eae66835a617dfb167ad9b056f625c14c2535bb14172327a10d4c53bcae23f',
+    'app/poukaz/motivy/poukaz-vanocni-4.jpg' => '24a0e8c0ac07e92a86a3884a3655f69f0b57b8eda8e9e6ba2ff3a9d4d0332a06',
 ];
 
 /** Zajistí, že všechny podklady poukazu jsou na disku; chybějící stáhne a ověří. Při neúspěchu vyhodí výjimku s návodem. */
