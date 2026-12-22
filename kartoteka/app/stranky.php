@@ -895,6 +895,7 @@ function stranka_rezervace(array $u): void
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         pap_post("/?r=rezervace&id=$id");   // papírová kartička (akce pap_*)
+        if (function_exists('eet_post')) eet_post("/?r=rezervace&id=$id");   // přijetí platby na místě (akce eet_*)
         $akce = $_POST['akce'] ?? '';
         if ($akce === 'naplanovat' || $akce === 'upravit') {
             $res = rez_uloz($_POST, $r, $akce === 'naplanovat');
@@ -973,6 +974,8 @@ function stranka_rezervace(array $u): void
             <dt>Zdroj</dt><dd><?= h($r['zdroj']) ?> · vytvořeno <?= h(datum_cz($r['vytvoreno'])) ?><?= $r['zmenil'] ? ' · naposledy ' . h($r['zmenil']) : '' ?></dd>
           </dl>
         </section>
+
+        <?= function_exists('eet_rezervace_karta') ? eet_rezervace_karta($r) : '' ?>
 
         <form method="post" class="card">
           <?= csrf_pole() ?>

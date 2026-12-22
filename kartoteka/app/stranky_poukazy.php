@@ -95,6 +95,9 @@ function stranka_poukaz_novy(array $u): void
         zapis_log('poukaz_novy', $kod);
         $razZ = poukaz_razitko($id);   // zaplacený poukaz = razítko kupujícímu
         flash("Poukaz $kod vystaven." . ($razZ ? ' Kupující dostal razítko na věrnostní kartičku.' : ''));
+        // poukaz zaplacený na recepci hotově / kartou = tržba na místě (EET)
+        if (function_exists('eet_poukaz_prodej') && $stav === 'vydano' && ($p['platba'] ?? '') === 'hotove') eet_poukaz_prodej($id, 'hotove');
+        elseif (function_exists('eet_zapnuto') && eet_zapnuto() && $stav === 'vydano') flash('Zaplatil zákazník QR kódem přímo tady v salonu? Zapište to vpravo dole v kartě EET.', 'warn');
         presmeruj("/?r=poukaz&id=$id");
     }
     hlavicka('Nový poukaz', 'poukazy'); ?>
@@ -165,12 +168,14 @@ function stranka_poukaz(array $u): void
     if (is_file(__DIR__ . '/odstoupeni.php')) { require_once __DIR__ . '/odstoupeni.php'; ods_akce(); }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (function_exists('eet_post')) eet_post("/?r=poukaz&id=$id");
         $akce = $_POST['akce'] ?? '';
         if ($akce === 'stav' && isset(STAVY_POUKAZU[$_POST['stav'] ?? ''])) {
             // uplatněný celý: zbytek se odepíše (pohyb s datem a kdo), aby kartotéka věděla, kdy a kdo ho uplatnil
             if ($_POST['stav'] === 'uplatneno' && (int)$p['zustatek'] > 0) {
                 q('INSERT INTO poukaz_pohyby(poukaz_id,castka,poznamka,kdo) VALUES(?,?,?,?)', [$id, -(int)$p['zustatek'], 'uplatněn celý' . (trim($_POST['pozn'] ?? '') !== '' ? ' – ' . trim($_POST['pozn']) : ''), kdo()]);
                 q('UPDATE poukazy SET zustatek=0 WHERE id=?', [$id]);
+                if (function_exists('eet_poukaz_cerpani') && !empty($_POST['eet'])) eet_poukaz_cerpani($p, (int)$p['zustatek']);
             }
             q('UPDATE poukazy SET stav=? WHERE id=?', [$_POST['stav'], $id]);
             if (in_array($_POST['stav'], ['zaplaceno', 'vydano'], true) && poukaz_razitko($id) && empty($p['razitko_zak_id'])) flash('Kupující dostal razítko na věrnostní kartičku za nákup poukazu.');
@@ -193,6 +198,7 @@ function stranka_poukaz(array $u): void
                 if (poukaz_razitko($id) && empty($p['razitko_zak_id'])) flash('Kupující dostal razítko na věrnostní kartičku za nákup poukazu.');
                 zapis_log('poukaz_vydan_recepce', "$p[kod] č. $cislo");
                 flash("Vydáno na recepci pod číslem předtištěného poukazu $cislo – zaplaceno hotově, poukaz je aktivní.");
+                if (function_exists('eet_poukaz_prodej') && $p['stav'] === 'objednano') eet_poukaz_prodej($id, 'hotove');
             }
         } elseif ($akce === 'uprava') {
             $platnost = preg_match('~^\d{4}-\d{2}-\d{2}$~', $_POST['platnost_do'] ?? '') ? $_POST['platnost_do'] : null;
@@ -213,6 +219,7 @@ function stranka_poukaz(array $u): void
                 $nz = $p['zustatek'] - $c;
                 q('UPDATE poukazy SET zustatek=?, stav=? WHERE id=?', [$nz, $nz > 0 ? 'vydano' : 'uplatneno', $id]);
                 flash('Čerpání zapsáno.');
+                if (function_exists('eet_poukaz_cerpani') && !empty($_POST['eet'])) eet_poukaz_cerpani($p, $c);
                 if ($nz === 0 && poukaz_email_uplatneno($p)) flash('Poukaz je vyčerpaný – kupujícímu odešel děkovný e-mail na ' . $p['objednal_email'] . '.');
             } else flash('Neplatná částka.', 'err');
         }
@@ -221,6 +228,8 @@ function stranka_poukaz(array $u): void
     $pohyby = q('SELECT * FROM poukaz_pohyby WHERE poukaz_id=? ORDER BY cas DESC', [$id])->fetchAll();
     $zak = $p['zakaznik_id'] ? q1('SELECT * FROM zakaznici WHERE id=?', [$p['zakaznik_id']]) : null;
 
+    // zaškrtávátko u uplatnění bez rezervace (jen když běží EET a poukaz je na částku); odškrtnout při úklidu starých poukazů
+    $eetVolba = function_exists('eet_zapnuto') && eet_zapnuto() && !eet_poukaz_na_sluzbu($p) ? '<label class="check small"><input type="checkbox" name="eet" value="1" checked> zákazník ho teď uplatnil v salonu (EET)</label>' : '';
     hlavicka('Poukaz ' . $p['kod'], 'poukazy'); ?>
     <?= function_exists('ods_html') ? ods_html((int)$p['id']) : '' ?>
     <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?><?= trim((string)($p['kampan'] ?? '')) !== '' ? ' · přišel z: ' . h($p['kampan']) : '' ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
@@ -307,6 +316,7 @@ function stranka_poukaz(array $u): void
           <form method="post" class="pk-uplatnit">
             <?= csrf_pole() ?><input type="hidden" name="akce" value="stav"><input type="hidden" name="stav" value="uplatneno">
             <input name="pozn" placeholder="poznámka (např. masáž 15. 11., Masérka 2)">
+            <?= $eetVolba ?>
             <button class="btn primary" data-confirm="Označit poukaz <?= h($p['kod']) ?> jako uplatněný? Zůstatek <?= h(kc($p['zustatek'])) ?> se odepíše.">✓ Uplatnit celý poukaz</button>
           </form>
           <?php endif ?>
@@ -322,11 +332,13 @@ function stranka_poukaz(array $u): void
           <form method="post" class="inline">
             <?= csrf_pole() ?><input type="hidden" name="akce" value="cerpani">
             <input type="number" name="castka" placeholder="částka Kč" max="<?= (int)$p['zustatek'] ?>"><input name="pozn" placeholder="poznámka">
+            <?= $eetVolba ?>
             <button class="btn">Zapsat</button>
           </form>
           <?php endif ?>
           <p class="muted small">Uplatnění za konkrétní masáž se dělá u rezervace (panel vpravo → Uplatnit poukaz).</p>
         </section>
+        <?= function_exists('eet_poukaz_karta') ? eet_poukaz_karta($p) : '' ?>
       </div>
     </div>
     <?php paticka();
@@ -349,6 +361,7 @@ function uplatni_poukaz(array $r, string $kod, int $castka): ?string
     q("UPDATE rezervace SET poukaz_id=?, platba='poukaz', zmeneno=?, zmenil=? WHERE id=?", [$p['id'], nyni(), kdo(), $r['id']]);
     zapis_log('poukaz_uplatneni', "$kod −$castka na #$r[id]");
     if ($nz === 0) poukaz_email_uplatneno($p);
+    if (function_exists('eet_poukaz_cerpani')) eet_poukaz_cerpani($p, $castka, (int)$r['id']);
     return null;
 }
 

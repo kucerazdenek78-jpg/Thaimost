@@ -249,6 +249,7 @@ function poukazy_zaloha_tik(): void
 function aktualizace_spust(): void
 {
     try { if (function_exists('roz_tik')) roz_tik(); } catch (Throwable $e) {}   // postupné odesílání rozesílek (app/rozesilky.php)
+    try { if (function_exists('eet_tik')) eet_tik(); } catch (Throwable $e) {}   // EET: doposlání tržeb bez odezvy (app/eet.php)
     try { poukazy_zaloha_tik(); } catch (Throwable $e) {}
     try { doklad_ukazka_spust(); } catch (Throwable $e) {}
     try { platby_zpetne_spust(); } catch (Throwable $e) {}

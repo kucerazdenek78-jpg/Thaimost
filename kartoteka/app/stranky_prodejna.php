@@ -81,6 +81,7 @@ function stranka_prodejna(): void
                 try { poukaz_razitko($id); } catch (Throwable $e) {}
                 zapis_log('poukaz_vydan_prodejna', "$p[kod] č. $cislo" . ($p['stav'] === 'objednano' ? ' (zaplaceno hotově)' : ''));
                 flash('Poukaz č. ' . $cislo . ' vydán' . ($p['stav'] === 'objednano' ? ' a zaplacen hotově' : '') . ' – je aktivní.');
+                if (function_exists('eet_poukaz_prodej') && $p['stav'] === 'objednano') eet_poukaz_prodej($id, 'hotove');
             } elseif ($p) {
                 flash('Poukaz č. ' . poukaz_cislo_obj($p) . ' nejde vydat (stav: ' . (STAVY_POUKAZU[$p['stav']] ?? $p['stav']) . ').', 'chyba');
             }
@@ -92,6 +93,7 @@ function stranka_prodejna(): void
                 q("UPDATE poukazy SET stav='uplatneno', zustatek=0 WHERE id=?", [$id]);
                 poukaz_email_uplatneno($p);
                 flash('Poukaz ' . $p['kod'] . ' označen jako uplatněný.');
+                if (function_exists('eet_poukaz_cerpani')) eet_poukaz_cerpani($p, (int)$p['zustatek']);
             } elseif ($p) {
                 flash('Poukaz ' . $p['kod'] . ' nelze uplatnit (stav: ' . (STAVY_POUKAZU[$p['stav']] ?? $p['stav']) . ').', 'chyba');
             }
