@@ -172,6 +172,54 @@ function reklamy_text_chystame(): string
          . "\u{1F4DE} 778 429 329\n\u{1F310} www.thaimost.cz\n\u{1F4CD} SNP 2654/26, Most";
 }
 
+/** Interní videa (jen po přihlášení): v repu leží zašifrovaná (assets/reklamy/interni/<id>.bin = IV 12 B + značka 16 B + AES-256-GCM),
+ *  klíč a název jsou jen na NASu v data/interni-videa.json. Rozšifrované video se uloží do data/interni/ a posílá se jen přihlášeným. */
+function interni_videa(): array
+{
+    $j = json_decode((string)@file_get_contents(dirname(cfg()['db_path']) . '/interni-videa.json'), true);
+    return is_array($j) ? array_filter($j, fn($v, $id) => preg_match('~^[a-f0-9]{12}$~', (string)$id) && is_array($v), ARRAY_FILTER_USE_BOTH) : [];
+}
+
+function interni_video_soubor(string $id, array $v): ?string
+{
+    $dir = dirname(cfg()['db_path']) . '/interni';
+    $f = "$dir/$id.mp4";
+    if (is_file($f) && filesize($f) > 0) return $f;
+    if (!is_dir($dir)) @mkdir($dir, 0770, true);
+    $c = curl_init(REKLAMY_WEB . "assets/reklamy/interni/$id.bin");
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_FAILONERROR => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 90]);
+    $b = curl_exec($c); curl_close($c);
+    if (!is_string($b) || strlen($b) < 29) return null;
+    $d = openssl_decrypt(substr($b, 28), 'aes-256-gcm', (string)@hex2bin((string)($v['klic'] ?? '')), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16));
+    unset($b);
+    if ($d === false || !hash_equals((string)($v['sha256'] ?? ''), hash('sha256', $d))) return null;
+    $t = "$f." . bin2hex(random_bytes(4));
+    if (@file_put_contents($t, $d) !== strlen($d) || !@rename($t, $f)) { @unlink($t); return null; }
+    return $f;
+}
+
+function posli_interni_video(string $id): never
+{
+    $v = interni_videa()[$id] ?? null;
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    $f = $v ? interni_video_soubor($id, $v) : null;
+    if (!$f) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit('Video se nepodařilo načíst, zkuste to prosím za chvíli.'); }
+    while (ob_get_level()) ob_end_clean();
+    $n = filesize($f); $od = 0; $do = $n - 1;
+    if (preg_match('~^bytes=(\d*)-(\d*)$~', $_SERVER['HTTP_RANGE'] ?? '', $m) && ($m[1] !== '' || $m[2] !== '')) {
+        if ($m[1] === '') $od = max(0, $n - (int)$m[2]);
+        else { $od = (int)$m[1]; if ($m[2] !== '') $do = min($do, (int)$m[2]); }
+        if ($od > $do) { http_response_code(416); header("Content-Range: bytes */$n"); exit; }
+        http_response_code(206); header("Content-Range: bytes $od-$do/$n");
+    }
+    header('Content-Type: video/mp4'); header('Accept-Ranges: bytes'); header('Cache-Control: private, no-store');
+    header('Content-Length: ' . ($do - $od + 1));
+    header('Content-Disposition: inline; filename="' . preg_replace('~[^A-Za-z0-9._-]~', '_', (string)($v['soubor'] ?? 'video.mp4')) . '"');
+    $h = fopen($f, 'rb'); fseek($h, $od);
+    for ($z = $do - $od + 1; $z > 0 && !connection_aborted(); $z -= strlen($x)) { $x = fread($h, min(262144, $z)); if ($x === false || $x === '') break; echo $x; flush(); }
+    exit;
+}
+
 function reklamy_text_170(): string
 {
     return "Víte, kolik práce dá nový Thai Most? \u{1FAB7}\n\n"
@@ -228,13 +276,17 @@ function reklamy_text_mikulas(): string
 function stranka_reklamy(array $u): void
 {
     if (!smi_upravit_tym($u)) { http_response_code(403); exit('Reklamní materiály vidí jen admin nebo hlavní pracovník.'); }
+    if (isset($_GET['video'])) posli_interni_video((string)$_GET['video']);
+    $interni = [];
+    foreach (interni_videa() as $id => $v) $interni[] = ['nazev' => (string)($v['nazev'] ?? 'Interní video'), 'typ' => 'video', 'format' => '9:16', 'kde' => 'jen v kartotéce, nedávat na Facebook',
+        'pridano' => '22. 12. 2026', 'soubor' => '/?r=nastaveni&sekce=reklamy&video=' . $id, 'nahled' => REKLAMY_WEB . 'assets/video/sluzby/whirlpool.jpg'];
     hlavicka('Reklamní materiály', 'nastaveni'); ?>
     <p><a href="/?r=nastaveni">← Správa</a></p>
     <h1>📣 Reklamní materiály</h1>
     <p class="muted" style="max-width:760px">Hotové reklamy na jednom místě. Obrázek nebo video stáhnete tlačítkem <b>Stáhnout</b>,
       texty zkopírujete tlačítkem <b>Kopírovat</b> a vložíte do reklamy na Facebooku, Instagramu nebo do příspěvku.</p>
     <div class="rk-grid">
-    <?php foreach (reklamy_seznam() as $i => $r): ?>
+    <?php foreach (array_merge($interni, reklamy_seznam()) as $i => $r): ?>
       <section class="card rk">
         <div class="rk-media">
           <?php if ($r['typ'] === 'video'): ?>
