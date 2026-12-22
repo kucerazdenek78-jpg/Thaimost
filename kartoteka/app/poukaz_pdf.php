@@ -24,13 +24,14 @@ const POUKAZ_VELIKOST = 11.0;                 // největší a nejmenší veliko
 const POUKAZ_VELIKOST_MIN = 6.5;
 const POUKAZ_BARVA_TEXTU = [0.16, 0.12, 0.09]; // tmavě hnědá na světlém pruhu (políčka a číslo)
 /** QR kód v rámečku vpravo ve spodním pruhu: [x, y shora, strana] včetně bílého okraje (pt). */
-const POUKAZ_QR = [399.0, 184.0, 31.0];
-/** Číslo poukazu tmavým písmem vedle QR (pod popiskem „Číslo poukazu"): [x zleva, základní linka shora, velikost]. */
-const POUKAZ_KOD = [438.0, 199.0, 10.0];
-/** Hodnota / služba v hlavičce. Dvě třídy podle vzhledu: left = na tmavém (světlé písmo vlevo), center = na krémovém (tmavé na střed).
- *  [x, základní linka shora, velikost, na střed, barva]. Stejně ve voucher.js. */
-const POUKAZ_HERO = ['left' => [30.0, 150.0, 15.0, false, [0.92, 0.87, 0.79]],
-                     'center' => [297.638, 136.0, 14.0, true, [0.16, 0.12, 0.09]]];
+const POUKAZ_QR = [505.0, 180.0, 62.0];
+/** Číslo poukazu tmavým písmem vlevo od QR (pod popiskem „Číslo poukazu"): [x zleva, základní linka shora, velikost]. */
+const POUKAZ_KOD = [401.0, 204.0, 13.0];
+/** Hodnota / služba v hlavičce podle třídy vzhledu: photo = na fotce vlevo, teak = tmavý vzhled vpravo od nadpisu, center = krémový na střed.
+ *  [x, šířka, na střed, barva, 1 řádek: [velikost, linka], 2 řádky: [velikost, linka 1, linka 2]]. Stejně ve voucher.js. */
+const POUKAZ_HERO = ['left' => [30.0, 300.0, false, [0.96, 0.91, 0.82], [21.0, 141.0], [18.0, 131.0, 153.0]],
+                     'teak' => [180.0, 372.0, false, [0.96, 0.91, 0.82], [21.0, 125.0], [18.0, 104.0, 126.0]],
+                     'center' => [297.638, 500.0, true, [0.16, 0.12, 0.09], [18.0, 135.0], [13.5, 127.5, 143.0]]];
 
 function poukaz_dir(): string { return __DIR__ . '/poukaz'; }
 
@@ -43,11 +44,11 @@ const POUKAZ_VZHLEDY = [
     'darkovy-1' => ['Lotos a svíčka', 'darkovy', 'left'],
     'darkovy-2' => ['Wellness', 'darkovy', 'left'],
     'darkovy-3' => ['Krémová elegance', 'darkovy', 'center'],
-    'darkovy-4' => ['Teaková s lotosem', 'darkovy', 'left'],
+    'darkovy-4' => ['Teaková s lotosem', 'darkovy', 'teak'],
     'vanocni-1' => ['Vánoční lotos', 'vanocni', 'left'],
     'vanocni-2' => ['Vánoční wellness', 'vanocni', 'left'],
     'vanocni-3' => ['Vánoční krémová', 'vanocni', 'center'],
-    'vanocni-4' => ['Vánoční teaková', 'vanocni', 'left'],
+    'vanocni-4' => ['Vánoční teaková', 'vanocni', 'teak'],
 ];
 /** Normalizuje uložený motiv na platný klíč vzhledu (staré „darkovy“/„vanocni“ → varianta 1). */
 function poukaz_vzhled(string $m): string
@@ -245,14 +246,14 @@ const POUKAZ_PODKLADY = [   // cesta v kartotéce => SHA-256
     'public/poukaz-pozadi.jpg' => '0ad6943bfd6834cc3bdca949f16c3c1d1fad0de53447c1164dd57bf59b437ec1',
     'app/qrcode.php' => '839337a00e1ab8be1916ab20702d724aa41cdd7991dd7fc8187ffbc602998b4e',   // knihovna QR (MIT)
     // vzhledy poukazu (JPEG 210×100 mm) – stáhnou se při prvním použití (nelze přes textový deploy)
-    'app/poukaz/motivy/poukaz-darkovy-1.jpg' => '5841f41e97d3fdf021bc0c3b13de346a680a8e0a7fa5a89d27751585a5521379',
-    'app/poukaz/motivy/poukaz-darkovy-2.jpg' => '6035a25952e06398f742a68d11a887caa37d2be283028af5240c2c11a111e657',
-    'app/poukaz/motivy/poukaz-darkovy-3.jpg' => '3ab4cafc43d5494ebd8835e59572f184b169e6cd2a832043ec617e6b283e262d',
-    'app/poukaz/motivy/poukaz-darkovy-4.jpg' => 'fd374500d64b7ee77b7617dd5b88a4465b3522c3b5f327eb9664549e0cbc657e',
-    'app/poukaz/motivy/poukaz-vanocni-1.jpg' => 'bfc999c9aedef37d6adc44668430d436067fe6ec68c9c6c9283a9ff6f44a0231',
-    'app/poukaz/motivy/poukaz-vanocni-2.jpg' => 'ad1f42c6c8b057ae71625d5b043ce47b92764da2c4fb547395c4ef134a597332',
-    'app/poukaz/motivy/poukaz-vanocni-3.jpg' => '83317e33adebaad1609c1d53065faf52e5d6aeb5834fdc75fa1f9ebd54fa91d6',
-    'app/poukaz/motivy/poukaz-vanocni-4.jpg' => 'd5c9022e822ea8baccc9646b8aaaa85336c5438957a10a0209aad20572f611cd',
+    'app/poukaz/motivy/poukaz-darkovy-1.jpg' => '6db8b4195a57a1f910afbb19048b4dc29f8af91142efbb552b0ec05c07b2c644',
+    'app/poukaz/motivy/poukaz-darkovy-2.jpg' => 'a1cefdb1a7283d6a218ff0773f1fd50e09cb7218221282e3efa8ed39179591ed',
+    'app/poukaz/motivy/poukaz-darkovy-3.jpg' => '85b14012b52e7e90868925352e8bb9111f678fd11e86b7fe1ac71d2181cfb219',
+    'app/poukaz/motivy/poukaz-darkovy-4.jpg' => '1c44651f14178ddcde0fdcbda9bbf0136d1cb3b40a70668305751063354ff2a0',
+    'app/poukaz/motivy/poukaz-vanocni-1.jpg' => '5c06fd3db82549c80d2724d11bd8b0091bb688589bffe2f50479f769c70f2420',
+    'app/poukaz/motivy/poukaz-vanocni-2.jpg' => 'a410d530d97398c1429a076fdc7a032c3ce87cdfae674b2adfb5cd01e8823657',
+    'app/poukaz/motivy/poukaz-vanocni-3.jpg' => 'b9aa797bf9de65df6debc322dca2634f0a3e7ffaad9efcba76004502d2ff604c',
+    'app/poukaz/motivy/poukaz-vanocni-4.jpg' => 'd2d088240c8de92f508f4e1b739b0a077508ef35f8e8fb90b451e792bc4396cd',
 ];
 
 /** Zajistí, že všechny podklady poukazu jsou na disku; chybějící stáhne a ověří. Při neúspěchu vyhodí výjimku s návodem. */
@@ -331,6 +332,28 @@ function poukaz_vlozit(string $t, float $max, float $velikost = POUKAZ_VELIKOST)
     return [$t . '…', $v];
 }
 
+/** Název procedury co největším písmem: na jeden řádek, dokud neklesne pod velikost dvou řádků, jinak na dva. Vrací [[text, velikost, linka], …]. */
+function poukaz_hero_radky(string $t, float $max, array $h1, array $h2): array
+{
+    $t = poukaz_ocisti($t);
+    for ($v = $h1[0]; $v >= $h2[0] - 1e-6; $v -= 0.25) if (poukaz_sirka($t, $v) <= $max) return [[$t, $v, $h1[1]]];
+    $slova = preg_split('~\s+~u', $t, -1, PREG_SPLIT_NO_EMPTY);
+    for ($v = $h2[0]; $v >= POUKAZ_VELIKOST_MIN - 1e-6; $v -= 0.25) {
+        $nej = null;   // zalomení, při kterém jsou řádky co nejvyrovnanější; přednostně před závorkou
+        for ($i = 1; $i < count($slova); $i++) {
+            $a = implode(' ', array_slice($slova, 0, $i)); $b = implode(' ', array_slice($slova, $i));
+            $s = max(poukaz_sirka($a, $v), poukaz_sirka($b, $v));
+            if ($s > $max) continue;
+            if (str_starts_with($b, '(')) $s -= 1000;
+            if (preg_match('~(^|\s)(\S|\+|do|na|za)$~u', $a)) $s += 500;   // předložka ani + nezůstanou na konci řádku
+            if ($nej === null || $s < $nej[0]) $nej = [$s, $a, $b];
+        }
+        if ($nej) return [[$nej[1], $v, $h2[1]], [$nej[2], $v, $h2[2]]];
+    }
+    [$t, $v] = poukaz_vlozit($t, $max, $h1[0]);
+    return [[$t, $v, $h1[1]]];
+}
+
 /** Co se na poukaz vyplní: políčka Pro / Od / Platnost (spodní pruh) a hodnota / služba v hlavičce. */
 function poukaz_texty(array $p): array
 {
@@ -347,11 +370,10 @@ function poukaz_texty(array $p): array
     $hero = trim((string)($p['sluzba_text'] ?? ''));
     if ($hero === '' && (int)($p['hodnota'] ?? 0) > 0) $hero = 'v hodnotě ' . kc((int)$p['hodnota']);
     if ($hero !== '') {
-        [$hx, $hy, $hv, $stred, $hb] = POUKAZ_HERO[poukaz_vzhled_trida(poukaz_motiv($p))];
-        $max = $stred ? (POUKAZ_SIRKA - 2 * 40.0) : (380.0 - $hx);
-        [$t, $v] = poukaz_vlozit($hero, $max, $hv);
-        if ($stred) $hx -= poukaz_sirka($t, $v) / 2;
-        $out['hero'] = ['text' => $t, 'x' => $hx, 'y' => $hy, 'velikost' => $v, 'barva' => $hb];
+        [$hx, $max, $stred, $hb, $h1, $h2] = POUKAZ_HERO[poukaz_vzhled_trida(poukaz_motiv($p))];
+        foreach (poukaz_hero_radky($hero, $max, $h1, $h2) as $i => [$t, $v, $y]) {
+            $out['hero' . ($i ?: '')] = ['text' => $t, 'x' => $stred ? $hx - poukaz_sirka($t, $v) / 2 : $hx, 'y' => $y, 'velikost' => $v, 'barva' => $hb];
+        }
     }
     return $out;
 }
