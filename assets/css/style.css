@@ -414,3 +414,13 @@ html.tm-off .why-grid>.why-card:nth-child(3n+1):last-child{grid-column:auto}
 .f-links a.f-odstoupit{border:1px solid rgba(198,156,93,.75);border-radius:999px;padding:5px 14px;color:#e8c98a;font-weight:600;text-decoration:none}
 .f-links a.f-odstoupit:hover{background:rgba(198,156,93,.18)}
 .v-odstoupeni{font-size:.9rem;opacity:.85;margin:8px 0 0}
+
+/* kontrola e-mailu před odesláním objednávky poukazu */
+.mail-dlg{width:min(460px,calc(100vw - 32px));margin:auto;border:0;border-radius:var(--r);padding:26px 24px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow)}
+.mail-dlg::backdrop{background:rgba(43,30,22,.6)}
+.mail-dlg h3{font-size:1.7rem;margin-bottom:10px}
+.mail-dlg .adr{margin:10px 0;padding:12px 14px;border:2px solid var(--gold);border-radius:12px;background:#fff;font-size:1.2rem;font-weight:700;text-align:center;overflow-wrap:anywhere}
+.mail-dlg .pozor{margin:12px 0;padding:12px 14px;border-radius:12px;background:#fbe9e7;color:#8a2a1c;font-weight:600}
+.mail-dlg .pozor .btn{width:100%;margin-top:10px;padding:12px 14px;overflow-wrap:anywhere}
+.mail-dlg .btns{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.mail-dlg .btns .btn{width:100%}

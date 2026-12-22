@@ -411,7 +411,7 @@ function poukaz_cislo_obj(array $p): string
 
 /**
  * Potvrzení objednávky poukazu z webu zákazníkovi (bez poukazu – ten platí až po zaplacení):
- *  - převodem: údaje k platbě, poukaz přijde e-mailem do dvou hodin od připsání platby;
+ *  - převodem: údaje k platbě, poukaz přijde e-mailem do 90 minut od připsání platby;
  *  - hotově / vyzvednutí: ať se pro poukaz zastaví na recepci v otevírací době a zaplatí hotově.
  */
 function poukaz_email_objednavka(int $pid): void
@@ -425,7 +425,7 @@ function poukaz_email_objednavka(int $pid): void
     if (poukaz_platba_prevodem($p) && $ucet !== '') {
         array_push($r, 'Prosíme o úhradu převodem:', "  Účet: $ucet", '  IBAN: ' . ucet_iban($ucet), '  Částka: ' . kc((int)$p['hodnota']), "  Variabilní symbol: $cislo", '',
             poukaz_chce_email($p)
-                ? 'Jakmile platba dorazí na náš účet, pošleme vám poukaz e-mailem – obvykle do dvou hodin od připsání platby (převod z jiné banky může trvat až do dalšího pracovního dne).'
+                ? 'Jakmile platba dorazí na náš účet, pošleme vám poukaz e-mailem – obvykle do 90 minut od připsání platby (převod z jiné banky může trvat až do dalšího pracovního dne).'
                 : 'Jakmile platba dorazí na náš účet, poukaz pro vás připravíme na recepci.');
     } else {
         array_push($r, 'Pro poukaz se prosím zastavte na recepci v otevírací době (Po–Pá 9–20 h) a zaplaťte ho v hotovosti – ' . kc((int)$p['hodnota']) . '.',

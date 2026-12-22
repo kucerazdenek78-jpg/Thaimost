@@ -445,5 +445,16 @@
  "Vyberte vzhled – pošleme vám ho e-mailem k vytištění.": "Wählen Sie ein Design – wir senden es Ihnen per E-Mail zum Ausdrucken.",
  "Dárkový": "Geschenk",
  "Na prodejně dostanete náš předtištěný poukaz.": "Im Salon erhalten Sie unseren vorgedruckten Gutschein.",
- "Předtištěný dárkový poukaz": "Vorgedruckter Geschenkgutschein"
+ "Předtištěný dárkový poukaz": "Vorgedruckter Geschenkgutschein",
+ "Na tuhle adresu vám pošleme poukaz:": "An diese Adresse senden wir Ihnen den Gutschein:",
+ "Na tuhle adresu vám pošleme potvrzení objednávky:": "An diese Adresse senden wir Ihnen die Bestellbestätigung:",
+ "Je e-mail napsaný správně?": "Ist die E-Mail-Adresse richtig geschrieben?",
+ "Pozor, nevypadá to jako překlep? Neměli jste na mysli tuhle adresu?": "Moment, sieht das nicht nach einem Tippfehler aus? Meinten Sie vielleicht diese Adresse?",
+ "Stačí jedno špatné písmeno a e-mail nedorazí.": "Schon ein einziger falscher Buchstabe reicht aus, und die E-Mail kommt nicht an.",
+ "Ano, odeslat objednávku": "Ja, Bestellung absenden",
+ "Opravit e-mail": "E-Mail-Adresse korrigieren",
+ "opravte e-mail, není ve správném tvaru": "Bitte korrigieren Sie die E-Mail-Adresse, sie hat nicht das richtige Format",
+ "Platbu s objednávkou spárujeme v otevírací době obvykle do 90 minut od připsání na náš účet.": "Wir ordnen die Zahlung der Bestellung während der Öffnungszeiten in der Regel innerhalb von 90 Minuten nach Eingang auf unserem Konto zu.",
+ "Pokud vám poukaz nedorazí e-mailem do 90 minut od připsání platby, zkontrolujte prosím i složku nevyžádané pošty (spam).": "Sollte der Gutschein nicht innerhalb von 90 Minuten nach Zahlungseingang per E-Mail bei Ihnen eintreffen, überprüfen Sie bitte auch Ihren Spam-Ordner.",
+ "Děkujeme! Potvrzení s údaji k platbě jsme poslali na e-mail <b>{mail}</b>. Poukaz vám pošleme e-mailem obvykle do 90 minut od připsání platby na náš účet.": "Vielen Dank! Wir haben Ihnen eine Bestätigung mit den Zahlungsdaten an die E-Mail-Adresse <b>{mail}</b> gesendet. Den Gutschein senden wir Ihnen in der Regel innerhalb von 90 Minuten nach Eingang der Zahlung auf unserem Konto per E-Mail zu."
 }

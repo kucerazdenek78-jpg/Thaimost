@@ -445,5 +445,16 @@
  "Vyberte vzhled – pošleme vám ho e-mailem k vytištění.": "Choose a design – we will email it to you to print.",
  "Dárkový": "Gift",
  "Na prodejně dostanete náš předtištěný poukaz.": "At the salon you will receive our pre-printed voucher.",
- "Předtištěný dárkový poukaz": "Pre-printed gift voucher"
+ "Předtištěný dárkový poukaz": "Pre-printed gift voucher",
+ "Na tuhle adresu vám pošleme poukaz:": "We will send the voucher to this address:",
+ "Na tuhle adresu vám pošleme potvrzení objednávky:": "We will send your order confirmation to this address:",
+ "Je e-mail napsaný správně?": "Is the email address correct?",
+ "Pozor, nevypadá to jako překlep? Neměli jste na mysli tuhle adresu?": "Hold on – does this look like a typo? Did you mean this address?",
+ "Stačí jedno špatné písmeno a e-mail nedorazí.": "Just one wrong letter and the email won’t arrive.",
+ "Ano, odeslat objednávku": "Yes, submit the order",
+ "Opravit e-mail": "Correct the email address",
+ "opravte e-mail, není ve správném tvaru": "Please correct the email address; it is not in the correct format",
+ "Platbu s objednávkou spárujeme v otevírací době obvykle do 90 minut od připsání na náš účet.": "We usually match the payment to the order within 90 minutes of it being credited to our account during opening hours.",
+ "Pokud vám poukaz nedorazí e-mailem do 90 minut od připsání platby, zkontrolujte prosím i složku nevyžádané pošty (spam).": "If you do not receive the voucher by email within 90 minutes of the payment being credited, please also check your junk mail (spam) folder.",
+ "Děkujeme! Potvrzení s údaji k platbě jsme poslali na e-mail <b>{mail}</b>. Poukaz vám pošleme e-mailem obvykle do 90 minut od připsání platby na náš účet.": "Thank you! We have sent a confirmation email containing your payment details to <b>{mail}</b>. We will usually email you the voucher within 90 minutes of the payment being credited to our account."
 }
