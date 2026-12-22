@@ -48,7 +48,7 @@ function stranka_poukazy(array $u): void
           <td><?= h($pk['sluzba_text'] ?: kc($pk['hodnota'])) ?></td>
           <td><?= kc($pk['zustatek']) ?></td>
           <td><?= h($pk['pro_koho']) ?></td>
-          <td><?= h($pk['objednal_jmeno']) ?> <span class="muted small"><?= h(telefon_cz($pk['objednal_tel'])) ?></span></td>
+          <td><?= poukaz_objednatel_html($pk) ?> <span class="muted small"><?= h(telefon_cz($pk['objednal_tel'])) ?></span></td>
           <td><?= $pk['platnost_do'] ? date('j. n. Y', strtotime($pk['platnost_do'])) : '—' ?></td>
           <td class="small"><?= h(datum_cz($pk['vytvoreno'], false)) ?> <span class="muted"><?= h($pk['zdroj']) ?></span></td>
           <?php if ($f === 'bezcisla'): ?><td style="min-width:3cm">&nbsp;</td><?php endif ?>
@@ -258,7 +258,7 @@ function stranka_poukaz(array $u): void
             <dt>Zůstatek</dt><dd><b><?= kc($p['zustatek']) ?></b></dd>
             <dt>Pro / od</dt><dd><?= h($p['pro_koho'] ?: '—') ?> / <?= h($p['od_koho'] ?: '—') ?></dd>
             <?php if ($p['venovani']): ?><dt>Přání (netiskne se)</dt><dd>„<?= h($p['venovani']) ?>“</dd><?php endif ?>
-            <dt>Objednal</dt><dd><?= h($p['objednal_jmeno']) ?> · <a href="tel:<?= h($p['objednal_tel']) ?>"><?= h(telefon_cz($p['objednal_tel'])) ?></a><?= $p['objednal_email'] ? ' · ' . h($p['objednal_email']) : '' ?></dd>
+            <dt>Objednal</dt><dd><?= poukaz_objednatel_html($p) ?> · <a href="tel:<?= h($p['objednal_tel']) ?>"><?= h(telefon_cz($p['objednal_tel'])) ?></a><?= $p['objednal_email'] ? ' · ' . h($p['objednal_email']) : '' ?></dd>
             <dt>Převzetí / platba</dt><dd><?= h($p['prevzeti'] ?: '—') ?> / <?= h($p['platba'] ?: '—') ?></dd>
             <?php if (trim((string)($p['cislo_tisteny'] ?? '')) !== ''): ?><dt>Číslo předtištěného poukazu</dt><dd><b><?= h($p['cislo_tisteny']) ?></b></dd><?php endif ?>
             <dt>Razítko za nákup</dt><dd><?php if ($p['razitko_zak_id'] ?? null): $rz = q1('SELECT id, jmeno, prijmeni FROM zakaznici WHERE id=?', [$p['razitko_zak_id']]); ?>✓ <a href="/?r=zakaznik&amp;id=<?= (int)$p['razitko_zak_id'] ?>"><?= h(trim(($rz['jmeno'] ?? '') . ' ' . ($rz['prijmeni'] ?? ''))) ?></a> <span class="muted small">(kupující)</span><?php else: ?><span class="muted small"><?= in_array($p['stav'], ['objednano'], true) ? 'dostane kupující po zaplacení' : 'bez razítka (kupující nemá telefon)' ?></span><?php endif ?></dd>

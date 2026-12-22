@@ -86,7 +86,7 @@ function stranka_prislo(array $u): void
           else $stav = '🏠 na recepci · platí hotově při vyzvednutí'; ?>
         <div class="row-item">
           <div>
-            <b><?= h(trim($p['objednal_jmeno']) ?: 'bez jména') ?></b>
+            <b><?= poukaz_objednatel_html($p) ?: 'bez jména' ?></b>
             <?php if (trim((string)$p['objednal_tel']) !== ''): ?> · <a href="tel:<?= h($p['objednal_tel']) ?>"><?= h(telefon_cz($p['objednal_tel'])) ?></a><?php endif ?>
             · <b><?= number_format((int)$p['hodnota'], 0, ',', ' ') ?> Kč</b>
             <b>· obj. č. <?= h(poukaz_cislo_obj($p)) ?></b> <span class="muted small">(<?= h($p['kod']) ?>)</span><br>

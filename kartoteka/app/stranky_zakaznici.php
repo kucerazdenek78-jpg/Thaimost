@@ -1,6 +1,8 @@
 <?php
 // Zákazníci: seznam, karta, hledání podle telefonu (pro formulář rezervace).
 
+require_once __DIR__ . '/zak_email.php';
+
 function stranka_zakaznici(array $u): void
 {
     if (!empty($_GET['uklid'])) { stranka_uklid_zakaznici($u); return; }   // hromadný úklid zákazníků bez masáží (admin/hlavní)
@@ -151,6 +153,7 @@ function stranka_zakaznik(array $u): void
         try { zakaznici_smaz([$id]); flash("Zákazník $jm byl smazán."); presmeruj('/?r=zakaznici'); }
         catch (Throwable $e) { flash('Smazání selhalo: ' . $e->getMessage(), 'err'); presmeruj("/?r=zakaznik&id=$id"); }
     }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$novy) zak_email_post($z);   // ✉️ e-mail zákazníkovi (akce zak_email)
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$novy) pap_post("/?r=zakaznik&id=$id");   // papírová kartička (akce pap_*)
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $p = $_POST;
@@ -220,6 +223,7 @@ function stranka_zakaznik(array $u): void
       </div>
       <div>
         <?php zakaznik_panel($z, $st, $bonus, $poukazy) ?>
+        <?= zak_email_karta($z) ?>
         <section class="card side">
           <h3>Statistika</h3>
           <dl>
