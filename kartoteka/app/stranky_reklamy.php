@@ -8,6 +8,15 @@ function reklamy_seznam(): array
 {
     $w = REKLAMY_WEB;
     return [
+        // ——— Prosinec 2026: reel pro zákazníky (nabídka + co chystáme) ———
+        [
+            'nazev' => 'Reel – Kdy jste naposledy opravdu vypnuli?', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 35 s',
+            'kde' => 'Facebook a Instagram Reels a Stories', 'pridano' => '22. 12. 2026',
+            'soubor' => $w . 'assets/reklamy/chystame-2026/thaimost-reel-chystame.mp4', 'nahled' => $w . 'assets/reklamy/chystame-2026/thaimost-reel-chystame.jpg',
+            'pozn' => 'Představení salonu pro zákazníky + naše hudba Chrám. Tematická masérna a online rezervace jsou v něm jako „Chystáme“ – až se spustí, reel vyměnit. Po Vánocích z textu vynechat řádek s dárkem.',
+            'texty' => ['Hlavní text' => reklamy_text_chystame(), 'Nadpis' => 'Kdy jste naposledy opravdu vypnuli?',
+                        'Popis' => 'Thajské masáže Most · od roku 2004', 'Tlačítko' => 'Zobrazit web'],
+        ],
         // ——— Mikuláš 2026: čert jako masér (AI Magnific + český dabing + lip-sync) ———
         [
             'nazev' => 'Reel – Mikuláš (čert masíruje)', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 8 s',
@@ -144,6 +153,15 @@ function reklamy_seznam(): array
             'pozn' => 'Delší reel pro recepci (84 s) a verze 9:16 jsou zatím jen na notebooku ve složce Videos\\ThaiMost-maserny.',
         ],
     ];
+}
+
+function reklamy_text_chystame(): string
+{
+    return "Kdy jste naposledy opravdu vypnuli? \u{1FAB7}\n\n"
+         . "Thajské masáže Most: rodilé Thajky a Filipínky, privátní vířivka a sauna a každá šestá masáž od nás.\n\n"
+         . "\u{2728} A co pro vás chystáme? Tematickou masérnu, kde si vyberete prales, pláž, vodopád nebo thajský chrám, a online rezervaci termínu přímo na webu.\n\n"
+         . "\u{1F381} Sháníte ještě dárek? Poukaz objednáte na webu a pošleme ho e-mailem.\n\n"
+         . "\u{1F4DE} 778 429 329\n\u{1F310} www.thaimost.cz\n\u{1F4CD} SNP 2654/26, Most";
 }
 
 function reklamy_text_novaera(): string
