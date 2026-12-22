@@ -9,7 +9,7 @@ function stranka_poukazy(array $u): void
     $kde = ['aktivni' => "stav IN ('objednano','zaplaceno','vydano')", 'objednano' => "stav='objednano'", 'vse' => '1=1',
             'uplatnene' => "stav IN ('uplatneno','propadle')", 'zrusene' => "stav='zruseno'",
             // poukazy k vyzvednutí na prodejně (ne e-mailem) bez vyplněného 4místného čísla – z recepce i z webu
-            'bezcisla' => "stav IN ('objednano','zaplaceno','vydano') AND TRIM(COALESCE(cislo_tisteny,''))='' AND COALESCE(prevzeti,'') NOT LIKE '%mail%'"][$f] ?? "stav IN ('objednano','zaplaceno','vydano')";
+            'bezcisla' => "stav IN ('objednano','zaplaceno','vydano') AND TRIM(COALESCE(cislo_tisteny,''))='' AND COALESCE(prevzeti,'') NOT LIKE '%mail%' AND COALESCE(prevzeti,'') NOT LIKE '%z kartotéky%'"][$f] ?? "stav IN ('objednano','zaplaceno','vydano')";
     $hl = trim($_GET['q'] ?? '');
     // přesný kód (opsaný z vytištěného poukazu) → rovnou karta poukazu
     if ($hl !== '' && ($nal = poukaz_podle_kodu($hl))) presmeruj("/?r=poukaz&id=$nal[id]");
@@ -72,8 +72,12 @@ function stranka_poukaz_novy(array $u): void
             $p['sluzba_text'] = $v['nazev'] . ' – ' . $v['popis'];
         } else $p['sluzba_text'] = '';
         if ($hodnota < 1) { flash('Zadejte hodnotu poukazu.', 'err'); presmeruj('/?r=poukaz_novy'); }
+        // jak se předá: vytisknout z kartotéky (kód a QR se vytvoří, nic se neposílá) / poslat e-mailem / předtištěný z prodejny
+        $predani = in_array($p['predani'] ?? '', ['tisk', 'email', 'predtisteny'], true) ? $p['predani'] : 'tisk';
+        $mailK = trim((string)($p['objednal_email'] ?? ''));
+        if ($predani === 'email' && !filter_var($mailK, FILTER_VALIDATE_EMAIL)) { flash('Pro poslání e-mailem vyplňte platný e-mail zákazníka.', 'err'); presmeruj('/?r=poukaz_novy'); }
         // kód: z předtištěného poukazu (recepce ho opíše), jinak vygeneruje kartotéka
-        $kod = poukaz_kod_norm((string)($p['kod'] ?? ''));
+        $kod = $predani === 'predtisteny' ? poukaz_kod_norm((string)($p['kod'] ?? '')) : '';
         if ($kod !== '' && strlen($kod) < 3) { flash('Kód poukazu je moc krátký.', 'err'); presmeruj('/?r=poukaz_novy'); }
         if ($kod !== '' && ($jiny = poukaz_podle_kodu($kod))) { flash("Poukaz s kódem $jiny[kod] už v kartotéce je.", 'err'); presmeruj("/?r=poukaz&id=$jiny[id]"); }
         if ($kod === '') $kod = poukaz_kod();
@@ -82,10 +86,10 @@ function stranka_poukaz_novy(array $u): void
         if ($darek && !smi_upravit_tym($u)) { flash('Dárek od salonu může dát jen vedoucí pracovník nebo admin.', 'err'); presmeruj('/?r=poukaz_novy'); }
         $stav = $darek || !empty($p['zaplaceno']) ? 'vydano' : 'objednano';   // dárek se neplatí, platí hned
         q("INSERT INTO poukazy(kod,hodnota,zustatek,sluzba_text,platnost_do,stav,objednal_jmeno,objednal_tel,objednal_email,pro_koho,od_koho,venovani,prevzeti,platba,poznamka,zdroj)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'osobně',?,?,'recepce')",
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'recepce')",
             [$kod, $hodnota, $hodnota, trim($p['sluzba_text'] ?? ''), $platnost, $stav, trim($p['objednal_jmeno'] ?? ''), telefon_norm($p['objednal_tel'] ?? ''),
              trim($p['objednal_email'] ?? ''), trim($p['pro_koho'] ?? ''), trim($p['od_koho'] ?? ''), trim($p['venovani'] ?? ''),
-             $p['platba'] ?? '', trim($p['poznamka'] ?? '')]);
+             ['tisk' => 'vytištěný z kartotéky', 'email' => 'e-mailem', 'predtisteny' => 'osobně'][$predani], $p['platba'] ?? '', trim($p['poznamka'] ?? '')]);
         $id = (int)db()->lastInsertId();
         $motiv = poukaz_motiv_dostupny((string)($p['motiv'] ?? '')) ? (string)$p['motiv'] : poukaz_motiv_vychozi();
         q('UPDATE poukazy SET vs=?, motiv=? WHERE id=?', [poukaz_vs_recepce($id), $motiv, $id]);
@@ -101,17 +105,28 @@ function stranka_poukaz_novy(array $u): void
         // poukaz zaplacený na recepci hotově / kartou = tržba na místě (EET)
         if (function_exists('eet_poukaz_prodej') && $stav === 'vydano' && ($p['platba'] ?? '') === 'hotove') eet_poukaz_prodej($id, 'hotove');
         elseif (!$darek && function_exists('eet_zapnuto') && eet_zapnuto() && $stav === 'vydano') flash('Zaplatil zákazník QR kódem přímo tady v salonu? Zapište to vpravo dole v kartě EET.', 'warn');
-        presmeruj("/?r=poukaz&id=$id");
+        if ($predani === 'email') {
+            if ($stav === 'vydano') { [$zprava, $typ] = poukaz_posli_emailem(q1('SELECT * FROM poukazy WHERE id=?', [$id]), $mailK); flash($zprava, $typ); }
+            else flash('Poukaz čeká na platbu. Pošlete ho odsud, až bude zaplacený (u spárované platby převodem odejde sám).', 'warn');
+        }
+        presmeruj("/?r=poukaz&id=$id" . ($predani === 'tisk' && $stav === 'vydano' ? '&hotovo=1' : ''));
     }
     hlavicka('Nový poukaz', 'poukazy'); ?>
     <h1>Vystavit poukaz</h1>
     <form method="post" class="card">
       <?= csrf_pole() ?>
       <?php $vars = q("SELECT v.id, v.popis, v.cena, s.nazev FROM varianty v JOIN sluzby s ON s.id=v.sluzba_id WHERE v.aktivni=1 AND s.aktivni=1 AND v.cena>0 ORDER BY s.poradi, v.poradi")->fetchAll(); ?>
-      <label>Kód z vytištěného poukazu <span class="muted small">(opište kód z poukazu; prázdné = kartotéka vytvoří nový a poukaz vytisknete z kartotéky)</span>
+      <p class="muted small" style="margin:0 0 4px">Jak poukaz předáte</p>
+      <div class="seg pk-typ" role="radiogroup" aria-label="Jak poukaz předáte">
+        <label><input type="radio" name="predani" value="tisk" checked> 🖨 Vytisknu ho (neposílat)</label>
+        <label><input type="radio" name="predani" value="email"> ✉️ Poslat e-mailem</label>
+        <label><input type="radio" name="predani" value="predtisteny"> 📄 Předtištěný z prodejny</label>
+      </div>
+      <p class="muted small" id="pkPred"></p>
+      <label id="pkKod" hidden>Kód z předtištěného poukazu <span class="muted small">(opište ho z poukazu; když na něm není, nechte prázdné a kartotéka vytvoří nový)</span>
         <input name="kod" maxlength="40" autocapitalize="characters" autocomplete="off" placeholder="např. TM-0123" style="text-transform:uppercase"></label>
       <?php $mv = poukaz_motiv_vychozi(); ?>
-      <label>Vzhled poukazu <span class="muted small">(pro poukaz posílaný e-mailem; na prodejně se dává předtištěný)</span>
+      <label id="pkVzhled">Vzhled poukazu
         <select name="motiv">
           <?php foreach (POUKAZ_MOTIVY as $sk => $sknaz): ?><optgroup label="<?= $sk === 'vanocni' ? '🎄 Vánoční' : '🎁 Dárkové' ?>">
             <?php foreach (poukaz_vzhledy_skupiny($sk) as $k => $nazev): ?><option value="<?= h($k) ?>"<?= $k === $mv ? ' selected' : '' ?>><?= h($nazev) ?></option><?php endforeach ?>
@@ -136,10 +151,16 @@ function stranka_poukaz_novy(array $u): void
         <label>Platba<select name="platba"><?= moznosti(['hotove' => 'Hotově', 'karta' => 'Kartou', 'prevod' => 'Převodem'] + (smi_upravit_tym($u) ? ['darek' => '🎁 Dárek od salonu'] : []), 'hotove') ?></select></label>
       </div>
       <label>Přání <span class="muted small">(jen pro recepci, netiskne se)</span><input name="venovani" maxlength="120"></label>
-      <div class="grid3">
-        <label>Kupující – jméno<input name="objednal_jmeno"></label>
-        <label>Telefon<input name="objednal_tel"></label>
-        <label>E-mail<input name="objednal_email" type="email"></label>
+      <div id="pkZak" style="border:1px solid var(--bd);border-radius:10px;padding:12px;margin:8px 0">
+        <label style="margin-top:0">🔎 Zákazník <span class="muted small">(jméno, telefon nebo e-mail – najde ho v kartotéce, nebo ho založíte)</span>
+          <input id="pkHl" type="search" autocomplete="off" placeholder="začněte psát…"></label>
+        <div id="pkNab"></div>
+        <div class="grid3">
+          <label>Jméno a příjmení<input name="objednal_jmeno" autocomplete="off"></label>
+          <label>Telefon<input name="objednal_tel" type="tel" autocomplete="off"></label>
+          <label>E-mail<input name="objednal_email" type="email" autocomplete="off"></label>
+        </div>
+        <p class="small" id="pkZakInfo" style="margin:4px 0 0" aria-live="polite"></p>
       </div>
       <label>Poznámka<input name="poznamka"></label>
       <?= eet_prijal_volba('Vystavil(a) a vydal(a)') ?>
@@ -161,6 +182,35 @@ function stranka_poukaz_novy(array $u): void
       f.varianta_id.addEventListener('change', prepni);
       const dar = () => { const d = f.platba.value === 'darek'; document.getElementById('pkZapl').hidden = d; document.getElementById('pkDarek').hidden = !d; };
       f.platba.addEventListener('change', dar); dar();
+      // jak se předá
+      const $ = i => document.getElementById(i), popis = {
+        tisk: 'Vytvoří se kód s QR, nic se neodešle. Po uložení se hned nabídne tisk a PDF.',
+        email: 'Zaplacený poukaz odejde zákazníkovi jako PDF hned po uložení.',
+        predtisteny: 'Papírový poukaz ze zásoby na prodejně, z kartotéky se netiskne.' };
+      const pred = () => { const v = f.predani.value; $('pkPred').textContent = popis[v]; $('pkKod').hidden = v !== 'predtisteny'; $('pkVzhled').hidden = v === 'predtisteny'; f.objednal_email.required = v === 'email'; };
+      f.querySelectorAll('[name=predani]').forEach(x => x.addEventListener('change', pred)); pred();
+      // zákazník: našeptávač z kartotéky + založení nového
+      const cis = t => t.replace(/\D/g, '').replace(/^(00)?420(?=\d{9}$)/, ''), hl = $('pkHl'), nab = $('pkNab'), zi = $('pkZakInfo');
+      const najdi = async t => { try { return (await (await fetch('/?r=hledej_zak&q=' + encodeURIComponent(t))).json()).filter(x => x.typ === 'zak'); } catch (e) { return []; } };
+      let poradi = 0, casovac, telCas;
+      const tlac = (txt, pod, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;min-height:48px';
+        b.textContent = txt; if (pod) { const m = document.createElement('span'); m.className = 'muted small'; m.textContent = ' ' + pod; b.append(m); } b.onclick = fn; nab.append(b); };
+      const stav = z => { zi.textContent = ''; if (z) { const a = document.createElement('a'); a.href = z.url; a.target = '_blank'; a.textContent = z.nazev; zi.append('✅ Je v kartotéce: ', a); if (z.email && f.objednal_email.value.trim() && z.email.toLowerCase() !== f.objednal_email.value.trim().toLowerCase()) zi.append(' (na kartě má e-mail ' + z.email + ', ten zůstane)'); } };
+      const over = async () => { const t = cis(f.objednal_tel.value), my = ++poradi;
+        if (!t) { zi.textContent = f.objednal_jmeno.value.trim() || f.objednal_email.value.trim() ? 'ℹ️ Bez telefonu se karta v kartotéce nezaloží, jméno a e-mail zůstanou jen u poukazu.' : ''; return; }
+        if (t.length < 9) { zi.textContent = ''; return; }
+        const z = (await najdi(t)).find(x => cis(x.telefon) === t); if (my !== poradi) return;
+        if (z) stav(z); else zi.textContent = '➕ Nový zákazník – po uložení se založí v kartotéce.'; };
+      const vyber = z => { f.objednal_jmeno.value = (z.jmeno + ' ' + z.prijmeni).trim(); f.objednal_tel.value = z.telefon; f.objednal_email.value = z.email || ''; nab.textContent = ''; hl.value = ''; ++poradi; stav(z); if (!z.email && f.predani.value === 'email') f.objednal_email.focus(); };
+      const novy = t => { nab.textContent = ''; hl.value = ''; f.objednal_jmeno.value = f.objednal_tel.value = f.objednal_email.value = '';
+        if (t.includes('@')) f.objednal_email.value = t; else if (/^[+\d\s]+$/.test(t)) f.objednal_tel.value = t; else f.objednal_jmeno.value = t;
+        (f.objednal_jmeno.value ? f.objednal_tel : f.objednal_jmeno).focus(); over(); };
+      hl.addEventListener('input', () => { clearTimeout(casovac); const t = hl.value.trim(); if (t.length < 2) { nab.textContent = ''; return; }
+        casovac = setTimeout(async () => { const d = await najdi(t); if (hl.value.trim() !== t) return; nab.textContent = '';
+          d.forEach(z => tlac(z.nazev, [z.telefon, z.email].filter(Boolean).join(' · '), () => vyber(z)));
+          tlac('➕ ' + (d.length ? 'Je to někdo jiný – založit nového' : 'V kartotéce není – založit nového') + ': ' + t, '', () => novy(t)); }, 250); });
+      hl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nab.querySelector('button')?.click(); } });
+      ['objednal_jmeno', 'objednal_tel', 'objednal_email'].forEach(n => f[n].addEventListener('input', () => { clearTimeout(telCas); telCas = setTimeout(over, 300); }));
       prepni();
     })();
     </script>
@@ -243,6 +293,9 @@ function stranka_poukaz(array $u): void
     $hist = poukaz_historie($p); $vydal = poukaz_vydal($hist);
     hlavicka('Poukaz ' . $p['kod'], 'poukazy'); ?>
     <?= function_exists('ods_html') ? ods_html((int)$p['id']) : '' ?>
+    <?php if (isset($_GET['hotovo']) && $p['stav'] === 'vydano'): ?><section class="card" style="background:#e7f3ec"><h2>✅ Poukaz je hotový, stačí ho vytisknout</h2>
+      <p><a class="btn primary" style="min-height:52px;font-size:1.1rem" href="/?r=poukaz_tisk&amp;id=<?= $id ?>" target="_blank">🖨 Vytisknout</a> <a class="btn" style="min-height:52px" href="/?r=poukaz_pdf&amp;id=<?= $id ?>&amp;stahnout=1">⬇ Stáhnout PDF</a></p>
+      <p class="muted small" style="margin-bottom:0">Zákazníkovi se nic neposlalo.<?= trim((string)$p['objednal_email']) !== '' ? ' Kdybyste to chtěli, můžete ho poslat na ' . h($p['objednal_email']) . ' níže na stránce.' : '' ?></p></section><?php endif ?>
     <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?><?= trim((string)($p['kampan'] ?? '')) !== '' ? ' · přišel z: ' . h($p['kampan']) : '' ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
     <div class="cols">
       <div>
