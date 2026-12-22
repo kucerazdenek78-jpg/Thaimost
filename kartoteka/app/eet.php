@@ -252,6 +252,40 @@ function eet_odpoved(string $o, string $uuid, string $popis = ''): array
 
 // ------------------------------------------------------------------ evidence
 
+/** Kdo má právě směnu na recepci (schválené směny) – pole jmen. */
+function eet_na_smene(): array
+{
+    try {
+        return q("SELECT DISTINCT u.jmeno FROM smeny s JOIN uzivatele u ON u.id=s.uzivatel_id WHERE u.aktivni=1 AND s.stav='schvaleno' AND s.datum=? AND s.od<=? AND s.do_>? ORDER BY u.jmeno",
+            [date('Y-m-d'), date('H:i'), date('H:i')])->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Throwable $e) { return []; }
+}
+
+/** Kdo peníze přijal: vybraný ve formuláři, jinak vedoucí podle přihlášení, jinak recepční podle směny (tablet a čtečka mohou být společné). */
+function eet_prijal(): string
+{
+    $v = trim((string)($_POST['prijal'] ?? ''));
+    if ($v !== '' && q1('SELECT 1 FROM uzivatele WHERE jmeno=? AND aktivni=1', [$v])) return $v;
+    $u = uzivatel(); $ja = (string)($u['jmeno'] ?? '');
+    if ($ja !== '' && smi_upravit_tym($u)) return $ja;
+    $sm = eet_na_smene();
+    if ($ja !== '' && in_array($ja, $sm, true)) return $ja;
+    if (count($sm) === 1) return $sm[0];
+    return $ja !== '' ? $ja : 'neurčeno';
+}
+
+/** Volba „Peníze přijal(a)“: lidé s účtem v kartotéce, ti na směně první. */
+function eet_prijal_volba(): string
+{
+    $sm = eet_na_smene(); $ja = eet_prijal();
+    $lide = q('SELECT DISTINCT jmeno FROM uzivatele WHERE aktivni=1 ORDER BY jmeno')->fetchAll(PDO::FETCH_COLUMN);
+    if (count($lide) < 2) return '';
+    usort($lide, fn($a, $b) => [!in_array($a, $sm, true), $a] <=> [!in_array($b, $sm, true), $b]);
+    $o = '<label>Peníze přijal(a)<select name="prijal" style="max-width:260px">';
+    foreach ($lide as $j) $o .= '<option' . ($j === $ja ? ' selected' : '') . ' value="' . h($j) . '">' . h($j) . (in_array($j, $sm, true) ? ' · na směně' : '') . '</option>';
+    return $o . '</select></label>';
+}
+
 /** Zaeviduje tržbu a hned ji zkusí odeslat. Vrací řádek eet_trzby, null = EET vypnuté, nebo text chyby (nic se neuložilo). */
 function eet_zaeviduj(string $typ, int $castka, array $x = []): array|string|null
 {
@@ -267,7 +301,7 @@ function eet_zaeviduj(string $typ, int $castka, array $x = []): array|string|nul
         try {
             q('INSERT INTO eet_trzby(prostredi,firma_id,cas,dat_trzby,typ,zpusob,castka,urceno,cerpano,eic,id_jednotky,id_pokl,porad_cis,rezervace_id,poukaz_id,storno_id,popis,kdo) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$rezim, $pk['firma_id'], nyni(), date('c'), $typ, (string)($x['zpusob'] ?? ''), $castka, $x['urceno'] ?? null, $x['cerpano'] ?? null, $pk['eic'], $pk['id_jednotky'], $pk['id_pokl'],
-                 sprintf('%s-%06d', $rok, $n), $x['rezervace_id'] ?? null, $x['poukaz_id'] ?? null, $x['storno_id'] ?? null, (string)($x['popis'] ?? ''), kdo()]);
+                 sprintf('%s-%06d', $rok, $n), $x['rezervace_id'] ?? null, $x['poukaz_id'] ?? null, $x['storno_id'] ?? null, (string)($x['popis'] ?? ''), eet_prijal()]);
             $id = (int)db()->lastInsertId();
         } catch (PDOException $e) { if (!str_contains($e->getMessage(), 'UNIQUE')) throw $e; }
     }
@@ -456,6 +490,7 @@ function eet_rezervace_karta(array $r): string
     if ($prij === 0 && empty($r['sleva_id']) && eet_ma_zdarma($r)) $o .= '<form method="post" style="margin:0 0 10px;padding:10px;border-radius:8px;background:#e7f3ec">' . csrf_pole() . '<input type="hidden" name="akce" value="eet_zdarma"><p style="margin:0 0 6px"><b>🎁 Zákazník má masáž zdarma</b> – nasbíral všechna razítka.</p><button class="btn" style="min-height:48px" data-confirm="Zapsat tuhle masáž jako zdarma? Kartička se tím vyčerpá.">Uplatnit masáž zdarma</button></form>';
     $form = '<form method="post">' . csrf_pole() . '<input type="hidden" name="akce" value="eet_prijmout">' . ($hot ? '<input type="hidden" name="i_tak" value="1">' : '')
         . '<label>Přijatá částka (Kč)<input type="number" name="castka" inputmode="numeric" min="1" value="' . ($zb ?: '') . '" style="font-size:1.3rem;max-width:180px"></label>'
+        . eet_prijal_volba()
         . '<p class="muted small" style="margin:6px 0">Klepněte, až když zákazník opravdu zaplatí – tržba se hned odešle Finanční správě.</p><div style="display:flex;flex-wrap:wrap;gap:8px">';
     foreach (EET_ZPUSOBY as $k => $n) $form .= '<button class="btn primary" name="zpusob" value="' . $k . '" style="min-height:52px;font-size:1.05rem">' . h($n) . '</button>';
     $form .= '</div></form>';
@@ -471,7 +506,7 @@ function eet_poukaz_karta(array $p): string
     $prodej = false; foreach ($rows as $t) if ($t['typ'] === 'poukaz_prodej' && !q1('SELECT 1 FROM eet_trzby WHERE storno_id=?', [$t['id']])) $prodej = true;
     $o = '<section class="card" id="eet"><h2>💰 EET</h2>' . eet_test_pruh() . eet_radky_html($rows);
     if (!$prodej && in_array($p['stav'], ['zaplaceno', 'vydano'], true)) {
-        $o .= '<details><summary class="small">Zaplatil zákazník poukaz na místě a není tu zapsaný?</summary><form method="post" style="margin-top:8px">' . csrf_pole() . '<input type="hidden" name="akce" value="eet_poukaz"><p class="muted small">Poukaz zaplacený převodem z domova se neeviduje.</p><div style="display:flex;flex-wrap:wrap;gap:8px">';
+        $o .= '<details><summary class="small">Zaplatil zákazník poukaz na místě a není tu zapsaný?</summary><form method="post" style="margin-top:8px">' . csrf_pole() . '<input type="hidden" name="akce" value="eet_poukaz"><p class="muted small">Poukaz zaplacený převodem z domova se neeviduje.</p>' . eet_prijal_volba() . '<div style="display:flex;flex-wrap:wrap;gap:8px">';
         foreach (EET_ZPUSOBY as $k => $n) $o .= '<button class="btn" name="zpusob" value="' . $k . '" data-confirm="Zaevidovat prodej poukazu za ' . kc((int)$p['hodnota']) . '?">' . h($n) . '</button>';
         $o .= '</div></form></details>';
     }

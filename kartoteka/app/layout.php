@@ -27,12 +27,14 @@ function hlavicka(string $titul, string $aktivni = ''): void
         'kalendar' => ['/?r=kalendar&pohled=masterny', '<i class="mi">📅</i>Kalendář'],
         'zakaznici' => ['/?r=zakaznici', '<i class="mi">👥</i>Zákazníci' . ($poukazyCekaji ? " <b class=\"cnt jen-mob\">$poukazyCekaji</b>" : '')],
     ];
+    // recepce: kolik hotovosti má mít a předat (vedoucí to mají ve Správa → Pokladna)
+    if ($u && !smi_upravit_tym($u) && function_exists('stranka_predani') && eet_rezim() !== 'vypnuto') $menu['predani'] = ['/?r=nastaveni&amp;sekce=predani', '<i class="mi">💵</i>Tržba'];
     $naPoukazech = $aktivni === 'poukazy';
     $nPlateb = ($u && smi_upravit_tym($u)) ? platby_ke_sparovani() : 0;
     if ($u && smi_upravit_tym($u)) $menu['nastaveni'] = ['/?r=nastaveni', '<i class="mi">⚙️</i>Správa' . (($konfl + $nPlateb) ? ' <b class="cnt">' . ($konfl + $nPlateb) . '</b>' : '')];
     // stránky, které patří pod jinou položku menu
     $patri = ['dnes_stary' => 'dnes', 'volno' => 'kalendar', 'poukazy' => 'zakaznici', 'karty' => 'zakaznici',
-              'tym' => 'nastaveni', 'smeny' => 'nastaveni', 'uzivatele' => 'nastaveni', 'dostupnost' => 'nastaveni', 'posta' => 'nastaveni', 'platby' => 'nastaveni', 'aplikace' => 'nastaveni', 'prehledy' => 'nastaveni', 'recepce_hodnoceni' => 'nastaveni', 'konkurence' => 'nastaveni', 'doklady' => 'nastaveni', 'rozesilky' => 'nastaveni', 'eet' => 'nastaveni'];
+              'tym' => 'nastaveni', 'smeny' => 'nastaveni', 'uzivatele' => 'nastaveni', 'dostupnost' => 'nastaveni', 'posta' => 'nastaveni', 'platby' => 'nastaveni', 'aplikace' => 'nastaveni', 'prehledy' => 'nastaveni', 'recepce_hodnoceni' => 'nastaveni', 'konkurence' => 'nastaveni', 'doklady' => 'nastaveni', 'rozesilky' => 'nastaveni', 'eet' => 'nastaveni', 'pokladna' => 'nastaveni'];
     $podmenu = null;
     if (in_array($aktivni, ['zakaznici', 'poukazy', 'karty'], true)) {
         $podmenu = ['zakaznici' => ['/?r=zakaznici', 'Zákazníci'],
@@ -40,12 +42,13 @@ function hlavicka(string $titul, string $aktivni = ''): void
         $podAkt = $aktivni;
     }
     // podmenu Správy (jen vedoucí a admin)
-    if ($u && smi_upravit_tym($u) && in_array($aktivni, ['nastaveni', 'tym', 'smeny', 'uzivatele', 'dostupnost', 'posta', 'platby', 'aplikace', 'prehledy', 'recepce_hodnoceni', 'konkurence', 'doklady', 'rozesilky', 'eet'], true)) {
+    if ($u && smi_upravit_tym($u) && in_array($aktivni, ['nastaveni', 'tym', 'smeny', 'uzivatele', 'dostupnost', 'posta', 'platby', 'aplikace', 'prehledy', 'recepce_hodnoceni', 'konkurence', 'doklady', 'rozesilky', 'eet', 'pokladna'], true)) {
         $podmenu = ['nastaveni' => ['/?r=nastaveni', '⚙️ Nastavení'], 'tym' => ['/?r=tym', '👥 Tým'], 'smeny' => ['/?r=smeny', '🗓 Směny'],
                     'dostupnost' => ['/?r=dostupnost', '🌴 Volna' . ($konfl ? " <b class=\"cnt\">$konfl</b>" : '')],
                     'posta' => ['/?r=nastaveni&amp;sekce=posta', '✉️ Pošta'],
                     'platby' => ['/?r=nastaveni&amp;sekce=platby', '💳 Platby' . ($nPlateb ? " <b class=\"cnt\">$nPlateb</b>" : '')],
                     'aplikace' => ['/?r=aplikace', '📲 Aplikace']];
+        $podmenu['pokladna'] = ['/?r=nastaveni&sekce=pokladna', '💵 Pokladna'];
         $podmenu['prehledy'] = ['/?r=prehledy', '📊 Přehledy'];
         $podmenu['recepce_hodnoceni'] = ['/?r=recepce_hodnoceni', '😊 Hodnocení recepce'];
         $podmenu['rozesilky'] = ['/?r=nastaveni&sekce=rozesilky', '✉️ Rozesílky'];

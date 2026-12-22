@@ -91,6 +91,8 @@ function stranka_prodejna(): void
             $p = q1('SELECT * FROM poukazy WHERE id=?', [$id]);
             if ($p && in_array($p['stav'], ['zaplaceno', 'vydano'], true)) {
                 q("UPDATE poukazy SET stav='uplatneno', zustatek=0 WHERE id=?", [$id]);
+                // i uplatnění ze čtečky má být v historii poukazu a v přehledech (Pokladna, Přehledy)
+                if ((int)$p['zustatek'] > 0) q('INSERT INTO poukaz_pohyby(poukaz_id,castka,poznamka,kdo) VALUES(?,?,?,?)', [$id, -(int)$p['zustatek'], 'uplatněn celý (Prodejna)', function_exists('eet_prijal') ? eet_prijal() : kdo()]);
                 poukaz_email_uplatneno($p);
                 flash('Poukaz ' . $p['kod'] . ' označen jako uplatněný.');
                 if (function_exists('eet_poukaz_cerpani')) eet_poukaz_cerpani($p, (int)$p['zustatek']);

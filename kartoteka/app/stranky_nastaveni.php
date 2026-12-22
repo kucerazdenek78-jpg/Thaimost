@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/eet.php';         // Správa → EET (evidence tržeb od 1. 1. 2027; výchozí stav vypnuto)
+require_once __DIR__ . '/pokladna.php';    // Správa → Pokladna (kolik se přijalo, kdo peníze přijal a kdo masíroval)
 require_once __DIR__ . '/rozesilky.php';   // Správa → Rozesílky (hromadné e-maily zákazníkům)
 // Nastavení: masérky, ceník, prahy štítků, uživatelé, fronta e-mailů.
 
@@ -12,6 +13,8 @@ function stranka_nastaveni(array $u): void
     if (($_GET['sekce'] ?? '') === 'reklamy') { stranka_reklamy($u); return; }
     if (($_GET['sekce'] ?? '') === 'rozesilky') { stranka_rozesilky($u); return; }
     if (($_GET['sekce'] ?? '') === 'eet') { stranka_eet($u); return; }
+    if (($_GET['sekce'] ?? '') === 'pokladna') { stranka_pokladna($u); return; }
+    if (($_GET['sekce'] ?? '') === 'predani') { stranka_predani($u); return; }   // recepce: kolik hotovosti má předat
     if (($_GET['sekce'] ?? '') === 'posta') { stranka_posta($u); return; }
     if (($_GET['sekce'] ?? '') === 'platby') { stranka_platby($u); return; }
     if (($_GET['sekce'] ?? '') === 'cenik_tisk') { stranka_cenik_tisk(); return; }
