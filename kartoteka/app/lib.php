@@ -331,6 +331,7 @@ function zakaznik_koupene_poukazy(string $tel, int $limit = 3): array
 function poukaz_razitko(int $poukazId): ?int
 {
     $p = q1('SELECT * FROM poukazy WHERE id=?', [$poukazId]);
+    if ($p && $p['platba'] === 'darek') return null;   // poukaz darovaný salonem: nikdo ho nekoupil, razítko není
     if (!$p || !empty($p['razitko_zak_id']) || !in_array($p['stav'], ['zaplaceno', 'vydano', 'uplatneno'], true)) return $p['razitko_zak_id'] ?? null;
     $tel = telefon_norm((string)$p['objednal_tel']);
     if ($tel === '') return null;

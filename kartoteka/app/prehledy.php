@@ -92,10 +92,10 @@ function stranka_prehledy(array $u): void
             SUM(CASE WHEN stav='objednano' AND platba LIKE '%převod%' THEN 1 ELSE 0 END) AS ceka_prevod_ks,
             SUM(CASE WHEN stav='objednano' AND platba LIKE '%převod%' THEN hodnota ELSE 0 END) AS ceka_prevod_kc,
             SUM(CASE WHEN stav='zruseno' THEN 1 ELSE 0 END) AS zruseno_ks
-        FROM poukazy WHERE zdroj<>'vzor' AND vytvoreno >= ? GROUP BY m", [$od]);
+        FROM poukazy WHERE zdroj<>'vzor' AND COALESCE(platba,'')<>'darek' AND vytvoreno >= ? GROUP BY m", [$od]);
     // Uplatněné poukazy (čerpání) podle měsíce, kdy se čerpalo
     $cerp = prehledy_dotaz("SELECT strftime('%Y-%m', pp.cas) AS m, -SUM(pp.castka) AS kc, COUNT(DISTINCT pp.poukaz_id) AS ks
-        FROM poukaz_pohyby pp JOIN poukazy p ON p.id=pp.poukaz_id WHERE pp.castka < 0 AND p.zdroj<>'vzor' AND pp.cas >= ? GROUP BY m", [$od]);
+        FROM poukaz_pohyby pp JOIN poukazy p ON p.id=pp.poukaz_id WHERE pp.castka < 0 AND p.zdroj<>'vzor' AND COALESCE(p.platba,'')<>'darek' AND pp.cas >= ? GROUP BY m", [$od]);
     // Žádosti o masáž z webu podle měsíce, kdy přišly; hodnota = cena z rezervace, jinak z ceníku vybrané masáže
     $web = prehledy_dotaz("SELECT strftime('%Y-%m', r.vytvoreno) AS m, COUNT(*) AS ks, SUM(COALESCE(r.cena, v.cena, 0)) AS kc,
             SUM(CASE WHEN r.stav IN ('potvrzeno','probehlo') THEN 1 ELSE 0 END) AS domluveno,

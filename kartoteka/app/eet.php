@@ -377,7 +377,7 @@ function eet_poukaz_na_sluzbu(array $p): bool { return trim((string)($p['sluzba_
 /** Prodej poukazu zaplacený na místě. */
 function eet_poukaz_prodej(int $id, string $zpusob): void
 {
-    if (!eet_zapnuto() || !($p = q1('SELECT * FROM poukazy WHERE id=?', [$id]))) return;
+    if (!eet_zapnuto() || !($p = q1('SELECT * FROM poukazy WHERE id=?', [$id])) || $p['platba'] === 'darek') return;
     eet_tabulky();
     if (q1("SELECT 1 FROM eet_trzby t WHERE poukaz_id=? AND typ='poukaz_prodej' AND prostredi=? AND NOT EXISTS (SELECT 1 FROM eet_trzby s WHERE s.storno_id=t.id)", [$id, eet_rezim()])) return;   // už zaevidováno
     $c = (int)$p['hodnota'];
@@ -387,7 +387,7 @@ function eet_poukaz_prodej(int $id, string $zpusob): void
 /** Uplatnění poukazu v salonu: u poukazu na částku se eviduje čerpání, u poukazu na konkrétní masáž ne. */
 function eet_poukaz_cerpani(array $p, int $castka, ?int $rezId = null): void
 {
-    if (!eet_zapnuto() || $castka < 1 || eet_poukaz_na_sluzbu($p) || eet_n('cerpani', '1') !== '1') return;
+    if (!eet_zapnuto() || $castka < 1 || ($p['platba'] ?? '') === 'darek' || eet_poukaz_na_sluzbu($p) || eet_n('cerpani', '1') !== '1') return;
     eet_flash(eet_zaeviduj('poukaz_cerpani', $castka, ['zpusob' => 'poukaz', 'poukaz_id' => (int)$p['id'], 'rezervace_id' => $rezId, 'cerpano' => $castka, 'popis' => 'Poukaz ' . $p['kod']]));
 }
 
@@ -502,6 +502,7 @@ function eet_rezervace_karta(array $r): string
 function eet_poukaz_karta(array $p): string
 {
     if (!eet_zapnuto()) return '';
+    if ($p['platba'] === 'darek') return '<section class="card" id="eet"><h2>💰 EET</h2><p>🎁 Dárek od salonu – nikdo za něj neplatil, do EET se neposílá nic (ani při uplatnění).</p></section>';
     eet_tabulky();
     $rows = q('SELECT * FROM eet_trzby WHERE poukaz_id=? AND prostredi=? ORDER BY id', [$p['id'], eet_rezim()])->fetchAll();
     $prodej = false; foreach ($rows as $t) if ($t['typ'] === 'poukaz_prodej' && !q1('SELECT 1 FROM eet_trzby WHERE storno_id=?', [$t['id']])) $prodej = true;

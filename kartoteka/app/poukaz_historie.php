@@ -20,7 +20,7 @@ function poukaz_historie(array $p): array
     foreach ($log as $l) {
         $d = trim(mb_substr($l['detail'], mb_strlen($kod) + 1)); $kdo = ph_kdo((string)$l['kdo'], $l['cas'], $l['akce']); $v = false;
         switch ($l['akce']) {
-            case 'poukaz_novy': $novy = count($o); $t = 'Vystaven na recepci' . ($d === 'vydano' ? ' a rovnou vydán zákazníkovi' : ''); $v = $d === 'vydano'; break;
+            case 'poukaz_novy': $novy = count($o); $t = ($p['platba'] === 'darek' ? '🎁 Vystaven jako dárek od salonu' : 'Vystaven na recepci') . ($d === 'vydano' ? ' a rovnou vydán zákazníkovi' : ''); $v = $d === 'vydano'; break;
             case 'poukaz_stav': $t = 'Stav změněn na „' . (STAVY_POUKAZU[$d] ?? $d) . '“'; $v = $d === 'vydano'; break;
             case 'poukaz_vydan_recepce': case 'poukaz_vydan_prodejna': $t = 'Vydán zákazníkovi, ' . $d . ($l['akce'] === 'poukaz_vydan_prodejna' ? ' · přes Prodejnu' : ''); $v = true; break;
             case 'poukaz_vydan_email': $t = 'Aktivován po zaplacení a poslán e-mailem'; $v = true; break;

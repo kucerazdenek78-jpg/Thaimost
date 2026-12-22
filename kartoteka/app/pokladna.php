@@ -31,7 +31,7 @@ function pokladna_radky(string $od, string $do, string $prostredi): array
         WHERE t.prostredi=? AND t.cas>=? AND t.cas<? AND COALESCE(o.typ,t.typ)<>'poukaz_cerpani'", [$prostredi, $od, $kon])->fetchAll();
     $po = q("SELECT 'poukaz' AS druh, NULL AS eet_id, pp.cas, 'poukaz' AS typ, 0 AS storno, 'poukaz' AS zpusob, -pp.castka AS castka, pp.kdo, '' AS stav, pp.rezervace_id, pp.poukaz_id, $spol
         FROM poukaz_pohyby pp JOIN poukazy p ON p.id=pp.poukaz_id LEFT JOIN rezervace r ON r.id=pp.rezervace_id $join
-        WHERE p.zdroj<>'vzor' AND pp.castka<>0 AND pp.cas>=? AND pp.cas<?", [$od, $kon])->fetchAll();
+        WHERE p.zdroj<>'vzor' AND COALESCE(p.platba,'')<>'darek' AND pp.castka<>0 AND pp.cas>=? AND pp.cas<?", [$od, $kon])->fetchAll();
     $o = array_merge($pl, $po);
     usort($o, fn($a, $b) => strcmp($a['cas'], $b['cas']));
     return $o;
@@ -138,10 +138,22 @@ function pokladna_zdarma_karta(string $od, string $do): string
         FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN maserky m ON m.id=r.maserka_id LEFT JOIN maserky m2 ON m2.id=r.maserka2_id LEFT JOIN varianty v ON v.id=r.varianta_id
         LEFT JOIN sluzby s ON s.id=v.sluzba_id LEFT JOIN darky d ON d.rezervace_id=r.id
         WHERE r.platba IN ('darek','bonus') AND r.stav IN ('potvrzeno','probehlo') AND r.zdroj<>'vzor' AND r.zacatek>=? AND r.zacatek<? ORDER BY r.zacatek DESC", [$od, date('Y-m-d', strtotime("$do +1 day"))])->fetchAll();
-    if (!$rows) return '';
-    $o = '<section class="card" style="margin-top:14px"><h2>🎁 Masáže zdarma (' . count($rows) . ')</h2><div class="pk-t"><table class="tbl"><tr><th>Termín</th><th>Zákazník</th><th>Masáž</th><th>Proč zdarma</th><th>Masírovala</th><th class="n">Hodnota</th></tr>';
+    $kon = date('Y-m-d', strtotime("$do +1 day"));
+    // masáže zaplacené poukazem, který salon daroval
+    foreach (q("SELECT r.id, r.zacatek, r.stav, 'dpoukaz' AS platba, z.jmeno, z.prijmeni, z.telefon, m.jmeno AS mas1, m2.jmeno AS mas2, p.kod AS kdo, -pp.castka AS hodnota, TRIM(COALESCE(s.nazev,'')||' '||COALESCE(v.popis,'')) AS sluzba
+        FROM poukaz_pohyby pp JOIN poukazy p ON p.id=pp.poukaz_id JOIN rezervace r ON r.id=pp.rezervace_id JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN maserky m ON m.id=r.maserka_id LEFT JOIN maserky m2 ON m2.id=r.maserka2_id
+        LEFT JOIN varianty v ON v.id=r.varianta_id LEFT JOIN sluzby s ON s.id=v.sluzba_id WHERE p.platba='darek' AND pp.cas>=? AND pp.cas<?", [$od, $kon])->fetchAll() as $x) $rows[] = $x;
+    $dar = q("SELECT * FROM poukazy WHERE platba='darek' AND zdroj<>'vzor' AND stav<>'zruseno' AND vytvoreno>=? AND vytvoreno<? ORDER BY id DESC", [$od, $kon])->fetchAll();
+    $dp = '';
+    if ($dar) {
+        $dp = '<section class="card" style="margin-top:14px"><h2>🎁 Darované poukazy (' . count($dar) . ')</h2><div class="pk-t"><table class="tbl"><tr><th>Kdy</th><th>Poukaz</th><th>Pro koho</th><th>Dal(a)</th><th>Stav</th><th class="n">Hodnota</th></tr>';
+        foreach ($dar as $x) $dp .= '<tr><td style="white-space:nowrap">' . h(date('j. n. H:i', strtotime($x['vytvoreno']))) . '</td><td><a href="/?r=poukaz&amp;id=' . (int)$x['id'] . '">' . h($x['kod']) . '</a></td><td>' . h($x['pro_koho'] ?: ($x['objednal_jmeno'] ?: '—')) . '</td><td><b>' . h(poukaz_vydal_mapa()[$x['kod']] ?? '—') . '</b></td><td>' . h(STAVY_POUKAZU[$x['stav']] ?? $x['stav']) . '</td><td class="n">' . eet_kc((int)$x['hodnota']) . '</td></tr>';
+        $dp .= '</table></div><p class="muted small">Nejsou to tržby – nikdo za ně nezaplatil.</p></section>';
+    }
+    if (!$rows) return $dp;
+    $o = $dp . '<section class="card" style="margin-top:14px"><h2>🎁 Masáže zdarma (' . count($rows) . ')</h2><div class="pk-t"><table class="tbl"><tr><th>Termín</th><th>Zákazník</th><th>Masáž</th><th>Proč zdarma</th><th>Masírovala</th><th class="n">Hodnota</th></tr>';
     foreach ($rows as $r) $o .= '<tr><td style="white-space:nowrap">' . h(date('j. n. H:i', strtotime($r['zacatek']))) . '</td><td><a href="/?r=rezervace&amp;id=' . (int)$r['id'] . '">' . h(jmeno_z($r)) . '</a></td><td>' . h($r['sluzba']) . '</td><td>'
-        . ($r['platba'] === 'darek' ? '🎁 Dárek' . ($r['kdo'] ? ' – dal(a) <b>' . h($r['kdo']) . '</b>' : '') : 'Za razítka') . '</td><td>' . h(implode(' + ', array_filter([$r['mas1'], $r['mas2']])) ?: '—') . '</td><td class="n">' . eet_kc((int)$r['hodnota']) . '</td></tr>';
+        . ($r['platba'] === 'darek' ? '🎁 Dárek' . ($r['kdo'] ? ' – dal(a) <b>' . h($r['kdo']) . '</b>' : '') : ($r['platba'] === 'dpoukaz' ? '🎁 Darovaný poukaz ' . h($r['kdo']) : 'Za razítka')) . '</td><td>' . h(implode(' + ', array_filter([$r['mas1'], $r['mas2']])) ?: '—') . '</td><td class="n">' . eet_kc((int)$r['hodnota']) . '</td></tr>';
     return $o . '</table></div><p class="muted small">Hodnota podle ceníku. Do tržby ani do součtů masérek se nepočítá.</p></section>';
 }
 
