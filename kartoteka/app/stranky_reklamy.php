@@ -17,6 +17,14 @@ function reklamy_seznam(): array
             'texty' => ['Hlavní text' => reklamy_text_chystame(), 'Nadpis' => 'Kdy jste naposledy opravdu vypnuli?',
                         'Popis' => 'Thajské masáže Most · od roku 2004', 'Tlačítko' => 'Zobrazit web'],
         ],
+        [
+            'nazev' => 'Reel – Kolik práce dá nový Thai Most (170 hodin)', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 40 s',
+            'kde' => 'Facebook a Instagram Reels a Stories', 'pridano' => '22. 12. 2026',
+            'soubor' => $w . 'assets/reklamy/chystame-2026/thaimost-reel-170-hodin.mp4', 'nahled' => $w . 'assets/reklamy/chystame-2026/thaimost-reel-170-hodin.jpg',
+            'pozn' => 'Pohled do zákulisí pro zákazníky + naše hudba Chrám. 170 hodin je horní odhad, proto je v reelu i textu „odhadem až“. Tematická masérna a online rezervace jsou jako „Chystáme“.',
+            'texty' => ['Hlavní text' => reklamy_text_170(), 'Nadpis' => 'Víte, kolik práce dá nový Thai Most?',
+                        'Popis' => 'Thajské masáže Most · od roku 2004', 'Tlačítko' => 'Zobrazit web'],
+        ],
         // ——— Mikuláš 2026: čert jako masér (AI Magnific + český dabing + lip-sync) ———
         [
             'nazev' => 'Reel – Mikuláš (čert masíruje)', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 8 s',
@@ -161,6 +169,15 @@ function reklamy_text_chystame(): string
          . "Thajské masáže Most: rodilé Thajky a Filipínky, privátní vířivka a sauna a každá šestá masáž od nás.\n\n"
          . "\u{2728} A co pro vás chystáme? Tematickou masérnu, kde si vyberete prales, pláž, vodopád nebo thajský chrám, a online rezervaci termínu přímo na webu.\n\n"
          . "\u{1F381} Sháníte ještě dárek? Poukaz objednáte na webu a pošleme ho e-mailem.\n\n"
+         . "\u{1F4DE} 778 429 329\n\u{1F310} www.thaimost.cz\n\u{1F4CD} SNP 2654/26, Most";
+}
+
+function reklamy_text_170(): string
+{
+    return "Víte, kolik práce dá nový Thai Most? \u{1FAB7}\n\n"
+         . "Odhadem až 170 hodin. To je 7 dní a nocí u počítače nonstop, nebo 21 běžných pracovních dní.\n\n"
+         . "Proč to děláme? Aby to pro vás bylo jednodušší. Máme nový web česky, anglicky a německy a dárkové poukazy, které vám pošleme e-mailem.\n\n"
+         . "\u{2728} A ještě nekončíme. Chystáme tematickou masérnu a online rezervaci termínu přímo na webu.\n\n"
          . "\u{1F4DE} 778 429 329\n\u{1F310} www.thaimost.cz\n\u{1F4CD} SNP 2654/26, Most";
 }
 
