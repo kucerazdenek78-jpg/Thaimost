@@ -29,6 +29,7 @@ function telefon_norm(string $t): string
     $t = preg_replace('~[^\d+]~', '', $t);
     if (str_starts_with($t, '00')) $t = '+' . substr($t, 2);
     if (preg_match('~^\d{9}$~', $t)) $t = '+420' . $t;
+    elseif (preg_match('~^420\d{9}$~', $t)) $t = '+' . $t;   // předvolba bez plusu (420777…)
     if (!preg_match('~^\+\d{9,15}$~', $t)) return '';
     return $t;
 }
