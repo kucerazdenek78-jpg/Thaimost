@@ -294,9 +294,10 @@ function stranka_poukaz(array $u): void
     hlavicka('Poukaz ' . $p['kod'], 'poukazy'); ?>
     <?= function_exists('ods_html') ? ods_html((int)$p['id']) : '' ?>
     <?php if (isset($_GET['hotovo']) && $p['stav'] === 'vydano'): ?><section class="card" style="background:#e7f3ec"><h2>✅ Poukaz je hotový, stačí ho vytisknout</h2>
-      <p><a class="btn primary" style="min-height:52px;font-size:1.1rem" href="/?r=poukaz_tisk&amp;id=<?= $id ?>" target="_blank">🖨 Vytisknout</a> <a class="btn" style="min-height:52px" href="/?r=poukaz_pdf&amp;id=<?= $id ?>&amp;stahnout=1">⬇ Stáhnout PDF</a></p>
+      <p><a class="btn primary" style="min-height:52px;font-size:1.1rem;display:inline-flex;align-items:center" href="/?r=poukaz_tisk&amp;id=<?= $id ?>" target="_blank">🖨 Vytisknout</a> <a class="btn" style="min-height:52px;display:inline-flex;align-items:center" href="/?r=poukaz_pdf&amp;id=<?= $id ?>&amp;stahnout=1">⬇ Stáhnout PDF</a></p>
       <p class="muted small" style="margin-bottom:0">Zákazníkovi se nic neposlalo.<?= trim((string)$p['objednal_email']) !== '' ? ' Kdybyste to chtěli, můžete ho poslat na ' . h($p['objednal_email']) . ' níže na stránce.' : '' ?></p></section><?php endif ?>
     <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?><?= trim((string)($p['kampan'] ?? '')) !== '' ? ' · přišel z: ' . h($p['kampan']) : '' ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
+    <?php $plS = poukaz_platba_stav($p); if ($plS) echo '<p style="margin:-6px 0 14px;font-weight:600;color:' . $plS[1] . '">' . h($plS[0]) . '</p>'; ?>
     <div class="cols">
       <div>
         <section class="card">
@@ -362,6 +363,7 @@ function stranka_poukaz(array $u): void
       </div>
       <div>
         <section class="card side">
+          <?php if ($plS): ?><p style="margin:0 0 12px;padding:10px 12px;border-radius:8px;font-weight:600;color:<?= $plS[1] ?>;background:<?= $plS[2] ?>"><?= h($plS[0]) ?></p><?php endif ?>
           <?php if (in_array($p['stav'], ['objednano', 'zaplaceno'], true)): ?>
           <form method="post" class="vydat-recepce">
             <?= csrf_pole() ?><input type="hidden" name="akce" value="vydat_recepce">
@@ -373,36 +375,65 @@ function stranka_poukaz(array $u): void
           </form>
           <hr>
           <?php endif ?>
-          <?php if (in_array($p['stav'], ['zaplaceno', 'vydano'], true)): ?>
-          <form method="post" class="pk-uplatnit">
-            <?= csrf_pole() ?><input type="hidden" name="akce" value="stav"><input type="hidden" name="stav" value="uplatneno">
-            <input name="pozn" placeholder="poznámka (např. masáž 15. 11., Masérka 2)">
-            <?= $eetVolba ?>
-            <button class="btn primary" data-confirm="Označit poukaz <?= h($p['kod']) ?> jako uplatněný? Zůstatek <?= h(kc($p['zustatek'])) ?> se odepíše.">✓ Uplatnit celý poukaz</button>
-          </form>
+          <?php $aktivni = in_array($p['stav'], ['zaplaceno', 'vydano'], true); $kasiruj = $p['zustatek'] > 0;
+          $stavBtn = function (string $s, string $txt) use ($p) { ?>
+            <button name="stav" value="<?= $s ?>" class="btn<?= $s === 'zruseno' ? ' danger' : '' ?>"<?php if ($s === 'zruseno'): ?> data-confirm="Zrušit poukaz <?= h($p['kod']) ?>? Přestane platit.<?= trim((string)$p['objednal_email']) !== '' ? ' Zákazníkovi odejde e-mail o zrušení na ' . h($p['objednal_email']) . '.' : '' ?>"<?php endif ?>><?= h($txt) ?></button>
+          <?php }; ?>
+          <?php if ($aktivni): ?>
+          <h3 style="margin-top:0">Až zákazník přijde na masáž</h3>
+          <p class="small" style="margin-top:0"><b>Má rezervaci?</b> Tady nic nemačkejte. Otevřete jeho rezervaci v kalendáři a dejte tam <b>Uplatnit poukaz</b>. Odečte se sám.</p>
+          <details class="pk-bez"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center"><b>▸ Přišel bez rezervace</b></summary>
+            <form method="post" class="pk-uplatnit">
+              <?= csrf_pole() ?><input type="hidden" name="akce" value="stav"><input type="hidden" name="stav" value="uplatneno">
+              <p class="muted small" style="margin:4px 0">Využil celý poukaz (zbývá <?= h(kc($p['zustatek'])) ?>):</p>
+              <input name="pozn" placeholder="poznámka (např. masáž 15. 11., Masérka 2)">
+              <?= $eetVolba ?>
+              <button class="btn primary" data-confirm="Označit poukaz <?= h($p['kod']) ?> jako využitý? Zůstatek <?= h(kc($p['zustatek'])) ?> se odepíše a poukaz už nepůjde použít.">✓ Využil celý poukaz</button>
+            </form>
+            <?php if ($kasiruj): ?>
+            <form method="post" style="margin-top:14px">
+              <?= csrf_pole() ?><input type="hidden" name="akce" value="cerpani">
+              <p class="muted small" style="margin:4px 0">Využil jen část, zbytek zůstane na příště:</p>
+              <input type="number" name="castka" placeholder="kolik Kč odečíst" min="1" max="<?= (int)$p['zustatek'] ?>" required><input name="pozn" placeholder="poznámka">
+              <?= $eetVolba ?>
+              <button class="btn">Odečíst část</button>
+            </form>
+            <?php endif ?>
+          </details>
+          <hr>
           <?php endif ?>
-          <h3>Stav</h3>
           <form method="post" class="stav-btns">
             <?= csrf_pole() ?><input type="hidden" name="akce" value="stav">
-            <?php foreach (['zaplaceno', 'vydano', 'uplatneno', 'zruseno'] as $s): if ($s === $p['stav'] || ($s === 'uplatneno' && in_array($p['stav'], ['zaplaceno', 'vydano'], true))) continue; ?>
-              <button name="stav" value="<?= $s ?>" class="btn<?= $s === 'zruseno' ? ' danger' : '' ?>"<?php if ($s === 'zruseno'): ?> data-confirm="Zrušit poukaz <?= h($p['kod']) ?>?<?= trim((string)$p['objednal_email']) !== '' ? ' Zákazníkovi odejde e-mail o zrušení na ' . h($p['objednal_email']) . '.' : '' ?>"<?php endif ?>><?= h(STAVY_POUKAZU[$s]) ?></button>
-            <?php endforeach ?>
+            <?php if ($p['stav'] === 'objednano') $stavBtn('zaplaceno', '✓ Platba dorazila');
+            if ($p['stav'] === 'zaplaceno') $stavBtn('vydano', '✓ Předáno zákazníkovi');
+            if ($p['stav'] !== 'zruseno') $stavBtn('zruseno', 'Zrušit poukaz'); ?>
           </form>
-          <?php if ($p['zustatek'] > 0 && in_array($p['stav'], ['zaplaceno', 'vydano'])): ?>
-          <h3>Čerpat bez rezervace</h3>
-          <form method="post" class="inline">
-            <?= csrf_pole() ?><input type="hidden" name="akce" value="cerpani">
-            <input type="number" name="castka" placeholder="částka Kč" max="<?= (int)$p['zustatek'] ?>"><input name="pozn" placeholder="poznámka">
-            <?= $eetVolba ?>
-            <button class="btn">Zapsat</button>
-          </form>
+          <?php if (in_array($p['stav'], ['uplatneno', 'zruseno'], true)): ?>
+          <details><summary class="muted small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">▸ Byl to omyl – opravit stav</summary>
+            <form method="post" class="stav-btns"><?= csrf_pole() ?><input type="hidden" name="akce" value="stav">
+              <?php foreach (['zaplaceno', 'vydano', 'uplatneno'] as $s) if ($s !== $p['stav']) $stavBtn($s, STAVY_POUKAZU[$s]); ?></form></details>
           <?php endif ?>
-          <p class="muted small">Uplatnění za konkrétní masáž se dělá u rezervace (panel vpravo → Uplatnit poukaz).</p>
         </section>
         <?= function_exists('eet_poukaz_karta') ? eet_poukaz_karta($p) : '' ?>
       </div>
     </div>
     <?php paticka();
+}
+
+/** Je poukaz zaplacený? [text, barva, podklad] pro lidi, nebo null (zrušený a propadlý bez dohledané platby). */
+function poukaz_platba_stav(array $p): ?array
+{
+    $zel = ['#1f6b45', '#e7f3ec'];
+    if (($p['platba'] ?? '') === 'darek') return ['🎁 Dárek od salonu – neplatí se', ...$zel];
+    if ($p['stav'] === 'objednano') return ['⏳ Nezaplaceno – čeká na platbu', '#9a5b00', '#fff3dc'];
+    $pl = q1("SELECT prijato FROM platby WHERE poukaz_id=? AND stav='sparovano' ORDER BY id DESC LIMIT 1", [$p['id']]);
+    if ($pl) return ['✅ Zaplaceno převodem, přišlo ' . date('j. n. Y', strtotime($pl['prijato'])), ...$zel];
+    if (!in_array($p['stav'], ['zaplaceno', 'vydano', 'uplatneno'], true)) return null;
+    $hot = q1("SELECT 1 AS x FROM log WHERE akce='poukaz_vydan_recepce' AND substr(detail,1,?)=? AND detail LIKE '%(zaplaceno hotově)%' LIMIT 1", [mb_strlen($p['kod']) + 1, $p['kod'] . ' ']);
+    $z = mb_strtolower(trim((string)$p['platba']));
+    if ($hot || str_starts_with($z, 'hotov')) return ['✅ Zaplaceno hotově', ...$zel];
+    if (str_contains($z, 'prevod') || str_contains($z, 'převod')) return ['✅ Zaplaceno převodem – označeno ručně, platba z účtu není spárovaná', ...$zel];
+    return ['✅ Zaplaceno' . ($z === 'karta' ? ' kartou' : ''), ...$zel];
 }
 
 /** Uplatnění poukazu na rezervaci. Vrací text chyby nebo null. */
