@@ -424,3 +424,6 @@ html.tm-off .why-grid>.why-card:nth-child(3n+1):last-child{grid-column:auto}
 .mail-dlg .pozor .btn{width:100%;margin-top:10px;padding:12px 14px;overflow-wrap:anywhere}
 .mail-dlg .btns{display:flex;flex-direction:column;gap:10px;margin-top:14px}
 .mail-dlg .btns .btn{width:100%}
+
+/* online nabídka masáží je stránka A4 na šířku – na mobilu a menším tabletu se nevejde, zůstává jen PDF */
+@media (max-width:1100px){.jen-pc{display:none!important}}
