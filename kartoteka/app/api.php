@@ -69,6 +69,7 @@ function api_route(string $cesta): void
 
     if ($cesta === '/api/zajem' && $m === 'POST') api_zajem();
     if ($cesta === '/api/poukaz' && $m === 'POST') api_poukaz();
+    if ($cesta === '/api/odstoupeni' && $m === 'POST') { require_once __DIR__ . '/odstoupeni.php'; api_odstoupeni(); }
     if ($cesta === '/api/moje' && $m === 'POST') api_moje();
 
     // Push notifikace do nainstalované aplikace (same-origin, pro přihlášené pracovníky)

@@ -436,5 +436,14 @@
  "Uložit QR kód": "QR-Code speichern",
  "Klepněte a vyberte aplikaci své banky. Pokud ji telefon nenabídne, uložte QR kód a v aplikaci banky ho načtěte z galerie.": "Tippen Sie und wählen Sie die App Ihrer Bank aus. Falls das Smartphone die App nicht vorschlägt, speichern Sie den QR-Code und scannen Sie ihn in der Bank-App aus der Galerie ein.",
  "Pokud vám poukaz nedorazí e-mailem do dvou hodin od zaplacení, zkontrolujte prosím i složku nevyžádané pošty (spam).": "Sollte der Gutschein nicht innerhalb von zwei Stunden nach der Zahlung per E-Mail bei Ihnen eintreffen, überprüfen Sie bitte auch Ihren Spam-Ordner.",
- "Uložit kontakt do telefonu": "Kontakt im Handy speichern"
+ "Uložit kontakt do telefonu": "Kontakt im Handy speichern",
+ "Sauna": "Sauna",
+ "Od koupě poukazu online můžete do 14 dnů odstoupit, dokud není uplatněn: <a href=\"odstoupeni-od-smlouvy/\">Odstoupit od smlouvy</a>.": "Vom Online-Kauf eines Gutscheins können Sie innerhalb von 14 Tagen zurücktreten, solange er nicht eingelöst wurde: <a href=\"odstoupeni-od-smlouvy/\">Vom Vertrag zurücktreten</a>.",
+ "Odstoupit od smlouvy": "Vom Vertrag zurücktreten",
+ "Dárkové": "Geschenk",
+ "Vánoční": "Weihnachten",
+ "Vyberte vzhled – pošleme vám ho e-mailem k vytištění.": "Wählen Sie ein Design – wir senden es Ihnen per E-Mail zum Ausdrucken.",
+ "Dárkový": "Geschenk",
+ "Na prodejně dostanete náš předtištěný poukaz.": "Im Salon erhalten Sie unseren vorgedruckten Gutschein.",
+ "Předtištěný dárkový poukaz": "Vorgedruckter Geschenkgutschein"
 }

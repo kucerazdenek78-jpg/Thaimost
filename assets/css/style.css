@@ -409,3 +409,8 @@ html.tm-off .why-grid>.why-card:nth-child(3n+1):last-child{grid-column:auto}
 .field input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 /* dvě pole vedle sebe: když se jeden popisek zalomí na dva řádky, pole zůstanou zarovnaná vedle sebe */
 .row2{align-items:end}
+/* Odstoupení od smlouvy (§ 1830a obč. zák.): odkaz musí být v patičce výrazný */
+.f-links{flex-wrap:wrap}
+.f-links a.f-odstoupit{border:1px solid rgba(198,156,93,.75);border-radius:999px;padding:5px 14px;color:#e8c98a;font-weight:600;text-decoration:none}
+.f-links a.f-odstoupit:hover{background:rgba(198,156,93,.18)}
+.v-odstoupeni{font-size:.9rem;opacity:.85;margin:8px 0 0}

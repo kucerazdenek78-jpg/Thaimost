@@ -132,7 +132,7 @@ def head(R, title, desc, path, image="assets/og-image.jpg", graph=None, robots="
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="{R}assets/fonts/manrope-latin-ext-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{R}assets/css/fonts.css">
-<link rel="stylesheet" href="{R}assets/css/style.css?v=20261116y">
+<link rel="stylesheet" href="{R}assets/css/style.css?v=20261222a">
 <link rel="stylesheet" href="{R}assets/css/sub.css?v=20261116y">
 {ld}{HLAVICKA_MERENI}</head>
 <body class="sub">
@@ -172,7 +172,7 @@ def footer(R, sid=None):
       <div><h4>Kontakt</h4><a href="{TEL_HREF}">{TEL}</a><br><a href="mailto:salon@thaimost.cz">salon@thaimost.cz</a><br>{e(S["adresa"][0])}<br>{e(S["adresa"][1])}<br><br>Po–Pá 9–20 h<br>So–Ne pouze wellness<br><a href="{GMAPS}" target="_blank" rel="noopener">Mapa a recenze</a></div>
       <div><h4>Masáže a rituály</h4><ul class="f-serv">{links}</ul></div>
     </div>
-    <div class="f-bottom"><span>© {date.today().year} Thajské masáže Most · IČO {e(S["ico"])}</span><span class="f-links"><a href="{R}">Úvodní stránka</a><a href="{R}sluzby/">Ceník</a><a href="{R}ochrana-osobnich-udaju/">Ochrana osobních údajů</a><a href="{R}obchodni-podminky-provozni-rad-gdpr.pdf" target="_blank">Obchodní podmínky</a></span></div>
+    <div class="f-bottom"><span>© {date.today().year} Thajské masáže Most · IČO {e(S["ico"])}</span><span class="f-links"><a href="{R}">Úvodní stránka</a><a href="{R}sluzby/">Ceník</a><a href="{R}odstoupeni-od-smlouvy/" class="f-odstoupit">Odstoupit od smlouvy</a><a href="{R}ochrana-osobnich-udaju/">Ochrana osobních údajů</a><a href="{R}obchodni-podminky-provozni-rad-gdpr.pdf" target="_blank">Obchodní podmínky</a></span></div>
   </div>
 </footer>
 <div class="callbar">
@@ -492,6 +492,66 @@ def page_osobni_udaje():
     write(path, head(R, title, desc, path, graph=[crumbs_ld(crumbs)]) + header(R) + body + footer(R))
 
 
+def page_odstoupeni():
+    """Odstoupení od smlouvy online (§ 1830a obč. zák., od 1. 1. 2027): formulář + tlačítko „Potvrdit odstoupení od smlouvy“.
+    Odesílá se do kartotéky (POST /api/odstoupeni), ta pošle zákazníkovi potvrzení přijetí e-mailem."""
+    R, path = "../", "odstoupeni-od-smlouvy/"
+    title = "Odstoupení od smlouvy – Thai Most, thajské masáže Most"
+    desc = "Odstoupení od smlouvy u dárkového poukazu zakoupeného online v Thai Most: vyplníte jméno, číslo objednávky a e-mail a odstoupení potvrdíte jedním tlačítkem."
+    crumbs = [("Odstoupení od smlouvy", path)]
+    body = f"""{crumbs_html(R, crumbs)}<main>
+<section class="sub-body"><div class="wrap">
+  <div class="sub-text" style="max-width:720px">
+    <h1>Odstoupení od smlouvy</h1>
+    <p>Dárkový poukaz zakoupený online můžete jako spotřebitel do 14 dnů od zakoupení vrátit bez udání důvodu, pokud ještě nebyl uplatněn. Stačí vyplnit formulář a potvrdit ho tlačítkem. Přijetí vám obratem potvrdíme e-mailem a zaplacenou částku vrátíme do 14 dnů od odstoupení. Podrobnosti najdete v <a href="{R}obchodni-podminky-provozni-rad-gdpr.pdf" target="_blank">obchodních podmínkách</a> (čl. 6).</p>
+    <form id="odsForm" class="ods-form" novalidate>
+      <label>Jméno a příjmení<input id="odsJmeno" name="jmeno" autocomplete="name" maxlength="80" required></label>
+      <label>Číslo objednávky nebo kód poukazu <small>(najdete ho v e-mailu s potvrzením objednávky nebo na poukazu)</small><input id="odsCislo" name="cislo" maxlength="40" required placeholder="např. 26210 nebo TM-26-ABCDE"></label>
+      <label>E-mail <small>(pošleme na něj potvrzení, že jsme odstoupení přijali)</small><input id="odsEmail" name="email" type="email" autocomplete="email" maxlength="120" required></label>
+      <label>Poznámka <small>(nepovinné)</small><textarea id="odsPozn" name="poznamka" maxlength="500" rows="3"></textarea></label>
+      <input name="web" id="odsWeb" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+      <p id="odsChyba" class="ods-chyba" role="alert" hidden></p>
+      <button type="submit" class="btn btn-dark" id="odsBtn">Potvrdit odstoupení od smlouvy</button>
+      <p class="ods-pozn">Údaje použijeme jen k vyřízení odstoupení (<a href="{R}ochrana-osobnich-udaju/" target="_blank">zásady ochrany osobních údajů</a>). Odstoupit můžete i e-mailem na <a href="mailto:salon@thaimost.cz">salon@thaimost.cz</a> nebo dopisem na adresu salonu.</p>
+    </form>
+    <div id="odsHotovo" class="ods-hotovo" role="status" hidden></div>
+  </div>
+</div></section>
+</main>
+<style>
+.ods-form{{display:grid;gap:14px;margin-top:18px}}.ods-form label{{display:grid;gap:6px;font-weight:600}}.ods-form small{{font-weight:400;opacity:.75}}
+.ods-form input,.ods-form textarea{{font:inherit;padding:12px 14px;border:1px solid #cdbfa9;border-radius:10px;background:#fff;color:inherit;width:100%;box-sizing:border-box}}
+.ods-form .btn{{justify-self:start;min-height:52px;padding:0 26px;font-size:1.05rem}}.ods-form .btn[disabled]{{opacity:.6}}
+.ods-chyba{{background:#fdecea;color:#8c1d18;padding:10px 14px;border-radius:10px;margin:0}}.ods-pozn{{font-size:.92rem;opacity:.8;margin:0}}
+.ods-hotovo{{background:#eef6ee;border:1px solid #b9d7ba;color:#1e4620;padding:18px 20px;border-radius:12px;margin-top:18px;font-size:1.05rem;line-height:1.6}}
+</style>
+<script src="{R}assets/js/data.js"></script>
+<script>
+(function(){{
+  var API=(window.THAI&&window.THAI.api)||"https://masage.dvere.app", f=document.getElementById('odsForm'), ch=document.getElementById('odsChyba'), b=document.getElementById('odsBtn'), ok=document.getElementById('odsHotovo');
+  function chyba(t){{ch.textContent=t;ch.hidden=!t;}}
+  f.addEventListener('submit',function(ev){{
+    ev.preventDefault();
+    var d={{jmeno:f.jmeno.value.trim(),cislo:f.cislo.value.trim(),email:f.email.value.trim(),poznamka:f.poznamka.value.trim(),web:f.web.value,potvrzeno:1}};
+    if(!d.jmeno||!d.cislo||!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(d.email)){{chyba('Vyplňte prosím jméno, číslo objednávky nebo poukazu a platný e-mail.');return;}}
+    chyba('');b.disabled=true;b.textContent='Odesílám…';
+    var konec=function(t){{b.disabled=false;b.textContent='Potvrdit odstoupení od smlouvy';chyba(t);}};
+    var nouze='Odstoupení se nepodařilo odeslat. Zkuste to prosím znovu, nebo nám ho pošlete e-mailem na salon@thaimost.cz.';
+    fetch(API+'/api/odstoupeni',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(d)}})
+      .then(function(r){{return r.json();}})
+      .then(function(j){{
+        if(!j||!j.ok){{konec((j&&j.chyba)||nouze);return;}}
+        f.hidden=true;ok.hidden=false;
+        ok.innerHTML='<b>Odstoupení od smlouvy jsme přijali'+(j.cas?' dne '+j.cas:'')+'.</b><br>Potvrzení jsme poslali na e-mail <span id="odsKam"></span>. Kdyby nedorazilo do několika minut, podívejte se do nevyžádané pošty, nebo nám napište na <a href="mailto:salon@thaimost.cz">salon@thaimost.cz</a>.';
+        document.getElementById('odsKam').textContent=d.email;ok.scrollIntoView({{block:'center'}});
+      }}).catch(function(){{konec(nouze);}});
+  }});
+}})();
+</script>
+"""
+    write(path, head(R, title, desc, path, graph=[crumbs_ld(crumbs)], robots="noindex, follow") + header(R) + body + footer(R))
+
+
 def page_redirect(path, target, nazev):
     """Staré adresy původního webu → kotva na úvodní stránce (GitHub Pages neumí přesměrování 301)."""
     write(path, f"""<!doctype html>
@@ -552,6 +612,7 @@ def main():
     page_parova()
     page_osobni_udaje()
     paths.append(("ochrana-osobnich-udaju/", "0.3"))
+    page_odstoupeni()   # noindex → do sitemap se nedává
     page_redirect("o-nas/", "#o-nas", "O nás")
     page_redirect("kontakt/", "#kontakt", "Kontakt")
     page_redirect("bonusovy-program/", "#bonus", "Bonusový program")

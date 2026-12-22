@@ -436,5 +436,14 @@
  "Uložit QR kód": "Save QR code",
  "Klepněte a vyberte aplikaci své banky. Pokud ji telefon nenabídne, uložte QR kód a v aplikaci banky ho načtěte z galerie.": "Tap and select your bank’s app. If your phone doesn’t suggest it, save the QR code and scan it from your gallery within the banking app.",
  "Pokud vám poukaz nedorazí e-mailem do dvou hodin od zaplacení, zkontrolujte prosím i složku nevyžádané pošty (spam).": "If you do not receive the voucher by email within two hours of payment, please also check your junk mail (spam) folder.",
- "Uložit kontakt do telefonu": "Save contact to your phone"
+ "Uložit kontakt do telefonu": "Save contact to your phone",
+ "Sauna": "Sauna",
+ "Od koupě poukazu online můžete do 14 dnů odstoupit, dokud není uplatněn: <a href=\"odstoupeni-od-smlouvy/\">Odstoupit od smlouvy</a>.": "You can withdraw from an online voucher purchase within 14 days, as long as the voucher has not been used: <a href=\"odstoupeni-od-smlouvy/\">Withdraw from the contract</a>.",
+ "Odstoupit od smlouvy": "Withdraw from the contract",
+ "Dárkové": "Gift",
+ "Vánoční": "Christmas",
+ "Vyberte vzhled – pošleme vám ho e-mailem k vytištění.": "Choose a design – we will email it to you to print.",
+ "Dárkový": "Gift",
+ "Na prodejně dostanete náš předtištěný poukaz.": "At the salon you will receive our pre-printed voucher.",
+ "Předtištěný dárkový poukaz": "Pre-printed gift voucher"
 }

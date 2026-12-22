@@ -3,6 +3,7 @@
 
 function stranka_poukazy(array $u): void
 {
+    if (is_file(__DIR__ . '/odstoupeni.php')) { require_once __DIR__ . '/odstoupeni.php'; ods_akce(); }
     $f = $_GET['f'] ?? 'aktivni';
     $kde = ['aktivni' => "stav IN ('objednano','zaplaceno','vydano')", 'objednano' => "stav='objednano'", 'vse' => '1=1',
             'uplatnene' => "stav IN ('uplatneno','propadle')", 'zrusene' => "stav='zruseno'",
@@ -25,6 +26,7 @@ function stranka_poukazy(array $u): void
     q("UPDATE poukazy SET stav='propadle' WHERE stav IN ('zaplaceno','vydano') AND platnost_do IS NOT NULL AND platnost_do < ?", [date('Y-m-d')]);
 
     hlavicka('Poukazy', 'poukazy'); ?>
+    <?= function_exists('ods_html') ? ods_html() : '' ?>
     <div class="cal-nav">
       <h1>Dárkové poukazy</h1>
       <form class="grow"><input type="hidden" name="r" value="poukazy"><input type="hidden" name="f" value="<?= h($f) ?>"><input name="q" value="<?= h($hl) ?>" placeholder="číslo objednávky, kód, jméno, telefon, e-mail" autocapitalize="characters"></form>
@@ -160,6 +162,7 @@ function stranka_poukaz(array $u): void
     $id = (int)($_GET['id'] ?? 0);
     $p = q1('SELECT * FROM poukazy WHERE id=?', [$id]);
     if (!$p) { flash('Poukaz nenalezen.', 'err'); presmeruj('/?r=poukazy'); }
+    if (is_file(__DIR__ . '/odstoupeni.php')) { require_once __DIR__ . '/odstoupeni.php'; ods_akce(); }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $akce = $_POST['akce'] ?? '';
@@ -219,6 +222,7 @@ function stranka_poukaz(array $u): void
     $zak = $p['zakaznik_id'] ? q1('SELECT * FROM zakaznici WHERE id=?', [$p['zakaznik_id']]) : null;
 
     hlavicka('Poukaz ' . $p['kod'], 'poukazy'); ?>
+    <?= function_exists('ods_html') ? ods_html((int)$p['id']) : '' ?>
     <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?><?= trim((string)($p['kampan'] ?? '')) !== '' ? ' · přišel z: ' . h($p['kampan']) : '' ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
     <div class="cols">
       <div>
