@@ -458,5 +458,10 @@
  "Pokud vám poukaz nedorazí e-mailem do 90 minut od připsání platby, zkontrolujte prosím i složku nevyžádané pošty (spam).": "Sollte der Gutschein nicht innerhalb von 90 Minuten nach Zahlungseingang per E-Mail bei Ihnen eintreffen, überprüfen Sie bitte auch Ihren Spam-Ordner.",
  "Děkujeme! Potvrzení s údaji k platbě jsme poslali na e-mail <b>{mail}</b>. Poukaz vám pošleme e-mailem obvykle do 90 minut od připsání platby na náš účet.": "Vielen Dank! Wir haben Ihnen eine Bestätigung mit den Zahlungsdaten an die E-Mail-Adresse <b>{mail}</b> gesendet. Den Gutschein senden wir Ihnen in der Regel innerhalb von 90 Minuten nach Eingang der Zahlung auf unserem Konto per E-Mail zu.",
  "Na tuhle adresu vám pošleme potvrzení termínu:": "An diese Adresse senden wir Ihnen die Terminbestätigung:",
- "Ano, odeslat": "Ja, senden"
+ "Ano, odeslat": "Ja, senden",
+ "Je telefon napsaný správně?": "Ist die Telefonnummer richtig geschrieben?",
+ "Pozor, české telefonní číslo má 9 číslic. Zkontrolujte ho prosím.": "Achtung, eine tschechische Telefonnummer besteht aus 9 Ziffern. Bitte überprüfen Sie sie.",
+ "Stačí jedna špatná číslice a nedovoláme se vám.": "Schon eine einzige falsche Ziffer, und wir können Sie nicht erreichen.",
+ "Opravit telefon": "Telefonnummer korrigieren",
+ "Na tohle číslo vám zavoláme a domluvíme termín:": "Wir rufen Sie unter dieser Nummer an und vereinbaren einen Termin:"
 }

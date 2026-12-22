@@ -458,5 +458,10 @@
  "Pokud vám poukaz nedorazí e-mailem do 90 minut od připsání platby, zkontrolujte prosím i složku nevyžádané pošty (spam).": "If you do not receive the voucher by email within 90 minutes of the payment being credited, please also check your junk mail (spam) folder.",
  "Děkujeme! Potvrzení s údaji k platbě jsme poslali na e-mail <b>{mail}</b>. Poukaz vám pošleme e-mailem obvykle do 90 minut od připsání platby na náš účet.": "Thank you! We have sent a confirmation email containing your payment details to <b>{mail}</b>. We will usually email you the voucher within 90 minutes of the payment being credited to our account.",
  "Na tuhle adresu vám pošleme potvrzení termínu:": "We will send your appointment confirmation to this address:",
- "Ano, odeslat": "Yes, send"
+ "Ano, odeslat": "Yes, send",
+ "Je telefon napsaný správně?": "Is the phone number correct?",
+ "Pozor, české telefonní číslo má 9 číslic. Zkontrolujte ho prosím.": "Please note that Czech phone numbers have 9 digits. Please check it.",
+ "Stačí jedna špatná číslice a nedovoláme se vám.": "Just one wrong digit and we won’t be able to reach you.",
+ "Opravit telefon": "Correct the phone number",
+ "Na tohle číslo vám zavoláme a domluvíme termín:": "We’ll call you on this number to arrange your appointment:"
 }

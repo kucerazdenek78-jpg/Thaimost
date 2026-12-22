@@ -497,18 +497,31 @@ window.TMMail = (function () {
   };
   /* true = formulář se ještě neposílá (otevřelo se okno); po potvrzení se odeslání formuláře spustí znovu */
   const over = (pole, otazka, ano) => {
-    const T = window.T, esc = window.Voucher.esc, mail = pole.value.trim();
-    if (!mail || mail === pole.dataset.potvrzen) return false;
+    const T = window.T, mail = pole.value.trim();
+    return okno(pole, { nadpis: T("Je e-mail napsaný správně?"), otazka, ukaz: mail, navrh: navrhEmailu(mail),
+      pozor: T("Pozor, nevypadá to jako překlep? Neměli jste na mysli tuhle adresu?"), proc: T("Stačí jedno špatné písmeno a e-mail nedorazí."), ano, ne: T("Opravit e-mail") });
+  };
+  /* telefon: číslo se ukáže po trojicích, ať se dobře kontroluje; české číslo s jiným počtem číslic než 9 = upozornění */
+  const overTelefon = (pole, otazka, ano) => {
+    const T = window.T, cisla = pole.value.replace(/[^\d+]/g, "").replace(/^00/, "+");
+    const cizi = /^\+/.test(cisla) && !/^\+420/.test(cisla), narodni = cisla.replace(/^\+420/, "").replace(/^420(?=\d{9}$)/, "");
+    const po3 = x => x.replace(/(\d{3})(?=\d)/g, "$1 ");
+    return okno(pole, { nadpis: T("Je telefon napsaný správně?"), otazka, ukaz: cizi ? pole.value.trim() : (narodni !== cisla ? "+420 " : "") + po3(narodni),
+      varuj: !cizi && narodni.length !== 9, pozor: T("Pozor, české telefonní číslo má 9 číslic. Zkontrolujte ho prosím."),
+      proc: T("Stačí jedna špatná číslice a nedovoláme se vám."), ano, ne: T("Opravit telefon") });
+  };
+  const okno = (pole, o) => {
+    const esc = window.Voucher.esc, hodnota = pole.value.trim(), navrh = o.navrh;
+    if (!hodnota || hodnota === pole.dataset.potvrzen) return false;
     const odesli = () => { pole.dataset.potvrzen = pole.value.trim(); pole.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); };
     const dlg = document.createElement("dialog");
-    if (!dlg.showModal) { if (confirm(otazka + "\n\n" + mail)) odesli(); else pole.focus(); return true; }
-    const navrh = navrhEmailu(mail);
+    if (!dlg.showModal) { if (confirm(o.otazka + "\n\n" + o.ukaz)) odesli(); else pole.focus(); return true; }
     dlg.className = "mail-dlg";
     dlg.setAttribute("aria-labelledby", "mailDlgH");
-    dlg.innerHTML = `<h3 id="mailDlgH">${esc(T("Je e-mail napsaný správně?"))}</h3><p>${esc(otazka)}</p><p class="adr">${esc(mail)}</p>
-      ${navrh ? `<p class="pozor">${esc(T("Pozor, nevypadá to jako překlep? Neměli jste na mysli tuhle adresu?"))}<button type="button" class="btn btn-gold" data-a="navrh">${esc(navrh)}</button></p>` : ""}
-      <p class="hint">${esc(T("Stačí jedno špatné písmeno a e-mail nedorazí."))}</p>
-      <div class="btns"><button type="button" class="btn btn-dark" data-a="ano">${esc(ano)}</button><button type="button" class="btn btn-ghost" data-a="ne">${esc(T("Opravit e-mail"))}</button></div>`;
+    dlg.innerHTML = `<h3 id="mailDlgH">${esc(o.nadpis)}</h3><p>${esc(o.otazka)}</p><p class="adr">${esc(o.ukaz)}</p>
+      ${navrh ? `<p class="pozor">${esc(o.pozor)}<button type="button" class="btn btn-gold" data-a="navrh">${esc(navrh)}</button></p>` : o.varuj ? `<p class="pozor">${esc(o.pozor)}</p>` : ""}
+      <p class="hint">${esc(o.proc)}</p>
+      <div class="btns"><button type="button" class="btn btn-dark" data-a="ano">${esc(o.ano)}</button><button type="button" class="btn btn-ghost" data-a="ne">${esc(o.ne)}</button></div>`;
     dlg.addEventListener("click", ev => {
       const b = ev.target.closest("[data-a]"); if (!b) return;
       if (b.dataset.a === "navrh") pole.value = navrh;
@@ -523,7 +536,7 @@ window.TMMail = (function () {
     return true;
   };
   const platny = mail => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]{2,}$/.test(mail.trim());
-  return { over, platny };
+  return { over, overTelefon, platny };
 })();
 
 /* Objednat se online – žádost o termín do kartotéky salonu */
@@ -563,7 +576,7 @@ window.TMMail = (function () {
     if (!$("#bGdpr").checked) chyby.push(T("potvrďte souhlas"));
     if (chyby.length) { err.textContent = chybyText(chyby); err.style.display = "block"; return; }
     err.style.display = "none";
-    if (window.TMMail.over($("#bMail"), T("Na tuhle adresu vám pošleme potvrzení termínu:"), T("Ano, odeslat"))) return;
+    if (window.TMMail.overTelefon($("#bTel"), T("Na tohle číslo vám zavoláme a domluvíme termín:"), T("Ano, odeslat"))) return;
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = T("Odesílám…");
     const done = $("#bDone");
     const hotovo = html => { done.innerHTML = html; done.style.display = "block"; done.scrollIntoView({ behavior: "smooth", block: "start" }); };
