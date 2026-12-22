@@ -78,7 +78,7 @@ function pokladna_bez_platby(string $od, string $do, string $prostredi): array
     if ($prvni === '') return [];
     $od = max($od, substr($prvni, 0, 10));
     $rows = q("SELECT r.id, r.zacatek, r.cena, r.platba, z.jmeno, z.prijmeni, z.telefon, m.jmeno AS maserka FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN maserky m ON m.id=r.maserka_id
-        WHERE r.stav='probehlo' AND r.zdroj<>'vzor' AND COALESCE(r.cena,0)>0 AND r.platba<>'bonus' AND r.zacatek>=? AND r.zacatek<? ORDER BY r.zacatek", [$od, date('Y-m-d', strtotime("$do +1 day"))])->fetchAll();
+        WHERE r.stav='probehlo' AND r.zdroj<>'vzor' AND COALESCE(r.cena,0)>0 AND r.platba NOT IN ('bonus','darek') AND r.zacatek>=? AND r.zacatek<? ORDER BY r.zacatek", [$od, date('Y-m-d', strtotime("$do +1 day"))])->fetchAll();
     $o = [];
     foreach ($rows as $r) {
         $pl = eet_prijato_v((int)$r['id'], $prostredi);
@@ -102,9 +102,9 @@ function pokladna_kontrola(string $od, string $do, string $prostredi, bool $jenR
         $o[] = ['potvrdit', 'Termín skončil a nikdo neoznačil, jestli zákazník přišel', $x];
     foreach (pokladna_bez_platby($od, $do, $prostredi) as $x) $o[] = ['platba', 'Proběhlo, chybí ' . eet_kc((int)$x['chybi']), $x];
     if ($jenRecepce) return $o;
-    foreach (q($sel . "r.stav='probehlo' AND COALESCE(r.cena,0)=0 AND r.platba<>'bonus' ORDER BY r.zacatek", [$od, $kon])->fetchAll() as $x)
+    foreach (q($sel . "r.stav='probehlo' AND COALESCE(r.cena,0)=0 AND r.platba NOT IN ('bonus','darek') ORDER BY r.zacatek", [$od, $kon])->fetchAll() as $x)
         $o[] = ['cena', 'Proběhlo bez ceny a není to masáž zdarma za razítka', $x];
-    foreach (q($sel . "r.stav='probehlo' AND r.cena>0 AND r.cena<v.cena AND r.sleva_id IS NULL AND r.platba<>'bonus' ORDER BY r.zacatek", [$od, $kon])->fetchAll() as $x)
+    foreach (q($sel . "r.stav='probehlo' AND r.cena>0 AND r.cena<v.cena AND r.sleva_id IS NULL AND r.platba NOT IN ('bonus','darek') ORDER BY r.zacatek", [$od, $kon])->fetchAll() as $x)
         $o[] = ['cena', 'Cena ' . eet_kc((int)$x['cena']) . ' je nižší než v ceníku (' . eet_kc((int)$x['cenik']) . ') a není u ní slevový kód', $x];
     foreach (q($sel . "r.stav IN ('neprisel','zruseno_vcas','zruseno_pozde','odmitnuto') ORDER BY r.zacatek", [$od, $kon])->fetchAll() as $x) {
         if ($x['start']) $o[] = ['tablet', 'Označeno „' . (STAVY[$x['stav']] ?? $x['stav']) . '“, ale na tabletu masáž v ' . date('H:i', strtotime($x['start'])) . ' začala' . (trim((string)$x['duvod']) !== '' ? ' (ukončeno: ' . $x['duvod'] . ')' : ''), $x];
@@ -118,6 +118,31 @@ function pokladna_kontrola(string $od, string $do, string $prostredi, bool $jenR
 function eet_prijato_v(int $rezId, string $prostredi): int
 {
     return (int)qv("SELECT COALESCE(SUM(t.castka),0) FROM eet_trzby t LEFT JOIN eet_trzby p ON p.id=t.storno_id WHERE t.rezervace_id=? AND t.prostredi=? AND COALESCE(p.typ,t.typ)='masaz'", [$rezId, $prostredi]) + eet_poukazem($rezId);
+}
+
+/** Zapíše (nebo zruší) dárek od salonu: kdo ho dal a jakou měl hodnotu podle ceníku. */
+function darek_tabulka(): void { static $ok = false; if ($ok) return; $ok = true; db()->exec("CREATE TABLE IF NOT EXISTS darky (rezervace_id INTEGER PRIMARY KEY, kdo TEXT NOT NULL, cas TEXT NOT NULL, hodnota INTEGER NOT NULL DEFAULT 0)"); }
+function darek_zapis(int $rezId, bool $je): void
+{
+    darek_tabulka();
+    if (!$je) q('DELETE FROM darky WHERE rezervace_id=?', [$rezId]);
+    else q('INSERT OR REPLACE INTO darky(rezervace_id,kdo,cas,hodnota) SELECT r.id, ?, ?, COALESCE(v.cena,0) FROM rezervace r LEFT JOIN varianty v ON v.id=r.varianta_id WHERE r.id=?', [kdo(), nyni(), $rezId]);
+    zapis_log($je ? 'rezervace_darek' : 'rezervace_darek_zrusen', '#' . $rezId);
+}
+
+/** Karta pro vedoucí: masáže zdarma za období – dárky od salonu (kdo je dal) a masáže za razítka. */
+function pokladna_zdarma_karta(string $od, string $do): string
+{
+    darek_tabulka();
+    $rows = q("SELECT r.id, r.zacatek, r.stav, r.platba, z.jmeno, z.prijmeni, z.telefon, m.jmeno AS mas1, m2.jmeno AS mas2, d.kdo, COALESCE(d.hodnota, v.cena, 0) AS hodnota, TRIM(COALESCE(s.nazev,'')||' '||COALESCE(v.popis,'')) AS sluzba
+        FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN maserky m ON m.id=r.maserka_id LEFT JOIN maserky m2 ON m2.id=r.maserka2_id LEFT JOIN varianty v ON v.id=r.varianta_id
+        LEFT JOIN sluzby s ON s.id=v.sluzba_id LEFT JOIN darky d ON d.rezervace_id=r.id
+        WHERE r.platba IN ('darek','bonus') AND r.stav IN ('potvrzeno','probehlo') AND r.zdroj<>'vzor' AND r.zacatek>=? AND r.zacatek<? ORDER BY r.zacatek DESC", [$od, date('Y-m-d', strtotime("$do +1 day"))])->fetchAll();
+    if (!$rows) return '';
+    $o = '<section class="card" style="margin-top:14px"><h2>🎁 Masáže zdarma (' . count($rows) . ')</h2><div class="pk-t"><table class="tbl"><tr><th>Termín</th><th>Zákazník</th><th>Masáž</th><th>Proč zdarma</th><th>Masírovala</th><th class="n">Hodnota</th></tr>';
+    foreach ($rows as $r) $o .= '<tr><td style="white-space:nowrap">' . h(date('j. n. H:i', strtotime($r['zacatek']))) . '</td><td><a href="/?r=rezervace&amp;id=' . (int)$r['id'] . '">' . h(jmeno_z($r)) . '</a></td><td>' . h($r['sluzba']) . '</td><td>'
+        . ($r['platba'] === 'darek' ? '🎁 Dárek' . ($r['kdo'] ? ' – dal(a) <b>' . h($r['kdo']) . '</b>' : '') : 'Za razítka') . '</td><td>' . h(implode(' + ', array_filter([$r['mas1'], $r['mas2']])) ?: '—') . '</td><td class="n">' . eet_kc((int)$r['hodnota']) . '</td></tr>';
+    return $o . '</table></div><p class="muted small">Hodnota podle ceníku. Do tržby ani do součtů masérek se nepočítá.</p></section>';
 }
 
 function pokladna_kontrola_html(array $k, string $nadpis, string $kdyzNic = ''): string
@@ -292,6 +317,7 @@ function stranka_pokladna(array $u): void
         <p class="muted small">Když masírují dvě masérky, částka se dělí napůl.<?= $s['poukazy'] ? ' Prodej poukazů (' . eet_kc($s['poukazy']) . ') tu není, za ten zatím nikdo nemasíroval.' : '' ?></p><?php endif ?></section>
     </div>
 
+    <?= pokladna_zdarma_karta($od, $do) ?>
     <?= predani_karta($od, $do, $pr) ?>
 
     <?php if (count($s['dny']) > 1): ?><section class="card" style="margin-top:14px"><h2>Po dnech</h2><div class="pk-t"><table class="tbl"><tr><th>Den</th><th class="n">Hotově</th><th class="n">QR</th><?php if ($c['sek']): ?><th class="n">Šek</th><?php endif ?><th class="n">Přijato</th><th class="n">Poukazem</th></tr>

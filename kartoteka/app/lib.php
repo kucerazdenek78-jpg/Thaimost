@@ -173,9 +173,9 @@ function flash(?string $msg = null, string $typ = 'ok')
 }
 function presmeruj(string $url): void { header('Location: ' . $url); exit; }
 
-function zapis_log(string $akce, string $detail = ''): void
+function zapis_log(string $akce, string $detail = '', ?string $kdo = null): void
 {
-    q('INSERT INTO log(kdo,akce,detail) VALUES(?,?,?)', [kdo(), $akce, $detail]);
+    q('INSERT INTO log(kdo,akce,detail) VALUES(?,?,?)', [$kdo ?? kdo(), $akce, $detail]);
 }
 
 // ---------- Zákazník: statistiky, štítky, bonus ----------
@@ -196,7 +196,14 @@ const PLATBY = [
     'prevod' => 'Převodem',
     'poukaz' => 'Poukazem',
     'bonus' => 'Bonus – zdarma',
+    'darek' => '🎁 Dárek od salonu',
 ];
+/** Způsoby platby pro výběr: „Dárek od salonu“ smí dát jen vedoucí a admin (u rezervace, která dárkem už je, zůstane v nabídce všem). */
+function platby_volby(string $aktualni = ''): array
+{
+    $u = uzivatel();
+    return ($u && smi_upravit_tym($u)) || $aktualni === 'darek' ? PLATBY : array_diff_key(PLATBY, ['darek' => 1]);
+}
 const TLAK = ['' => '—', 'jemne' => 'jemně', 'stredne' => 'středně', 'silne' => 'silně'];
 
 /** Atmosféry tematické masérny (projekce na zeď + hudba). Klíč se ukládá k rezervaci (rezervace.atmosfera) a chodí i z webu. */
@@ -484,6 +491,7 @@ function poukaz_po_zaplaceni(int $pid): string
     [$txt, $typ] = poukaz_posli_emailem($p, $p['objednal_email']);
     if ($typ === 'ok') {
         q("UPDATE poukazy SET stav='vydano', poznamka=TRIM(poznamka || ' ' || ?) WHERE id=? AND stav='zaplaceno'", ['Poukaz odeslán e-mailem ' . date('j. n. Y H:i') . ' na ' . $p['objednal_email'] . ' (po spárování platby) – aktivní.', $pid]);
+        zapis_log('poukaz_vydan_email', $p['kod'], 'systém');
         return "poukaz odeslán na $p[objednal_email] a aktivován";
     }
     q("UPDATE poukazy SET poznamka=TRIM(poznamka || ' ' || ?) WHERE id=?", ['⚠ Automatické odeslání poukazu se nepovedlo: ' . $txt, $pid]);

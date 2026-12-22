@@ -274,14 +274,14 @@ function eet_prijal(): string
     return $ja !== '' ? $ja : 'neurčeno';
 }
 
-/** Volba „Peníze přijal(a)“: lidé s účtem v kartotéce, ti na směně první. */
-function eet_prijal_volba(): string
+/** Volba „Peníze přijal(a)“ / „Vydal(a)“: lidé s účtem v kartotéce, ti na směně první. Když nejde poznat, kdo to je, musí se vybrat. */
+function eet_prijal_volba(string $popisek = 'Peníze přijal(a)'): string
 {
     $sm = eet_na_smene(); $ja = eet_prijal();
     $lide = q('SELECT DISTINCT jmeno FROM uzivatele WHERE aktivni=1 ORDER BY jmeno')->fetchAll(PDO::FETCH_COLUMN);
     if (count($lide) < 2) return '';
     usort($lide, fn($a, $b) => [!in_array($a, $sm, true), $a] <=> [!in_array($b, $sm, true), $b]);
-    $o = '<label>Peníze přijal(a)<select name="prijal" style="max-width:260px">';
+    $o = '<label>' . h($popisek) . '<select name="prijal" required style="max-width:260px">' . (in_array($ja, $lide, true) ? '' : '<option value="">— vyberte —</option>');
     foreach ($lide as $j) $o .= '<option' . ($j === $ja ? ' selected' : '') . ' value="' . h($j) . '">' . h($j) . (in_array($j, $sm, true) ? ' · na směně' : '') . '</option>';
     return $o . '</select></label>';
 }
@@ -484,6 +484,7 @@ function eet_rezervace_karta(array $r): string
     $o = '<section class="card" id="eet"><h2>💰 Platba na místě</h2>' . eet_test_pruh();
     if ($hot) $o .= '<p><b>✅ Zaplaceno ' . eet_kc($prij) . '</b></p>';
     elseif ($r['platba'] === 'bonus') return $o . '<p class="muted">Masáž zdarma z věrnostní kartičky – do EET se neposílá nic.</p></section>';
+    elseif ($r['platba'] === 'darek') return $o . '<p>🎁 <b>Dárek od salonu</b> – zákazník nic neplatí, do EET se neposílá nic.</p></section>';
     elseif ($prij > 0) $o .= '<p>Přijato ' . eet_kc($prij) . ', <b>zbývá ' . eet_kc($zb) . '</b></p>';
     if (($pou = eet_poukazem((int)$r['id'])) > 0) $o .= '<p class="muted small">Z toho poukazem ' . eet_kc($pou) . '.</p>';
     $o .= eet_radky_html($rows);

@@ -439,6 +439,14 @@ function rez_uloz(array $p, ?array $puvodni, bool $potvrdit): array
         $cena = 0;
     }
 
+    // dárek od salonu: dává jen vedoucí nebo admin, cena 0, bez razítka, do EET nejde nic
+    $jizDarek = $puvodni && $puvodni['platba'] === 'darek';
+    if ($platba === 'darek') {
+        if (!$jizDarek && !(uzivatel() && smi_upravit_tym(uzivatel()))) return ['Dárek od salonu může dát jen vedoucí pracovník nebo admin.', []];
+        if (!$jizDarek && $puvodni && function_exists('eet_prijato') && eet_prijato((int)$puvodni['id']) > 0) return ['Za tuhle masáž už je přijatá platba. Nejdřív ji stornujte, pak ji můžete dát jako dárek.', []];
+        $cena = 0;
+    } elseif ($puvodni && in_array($puvodni['platba'], ['darek', 'bonus'], true) && $platba !== 'bonus' && $cena === 0) $cena = (int)$var['cena'];   // už není zdarma → cena podle ceníku
+
     // sleva z rozesílky (kód z e-mailu): platí na jednu masáž, odečte se z ceny a za tu masáž se nedává razítko
     $slMenit = array_key_exists('sleva_kod', $p); $sleva = null; $slStara = (int)($puvodni['sleva_id'] ?? 0);
     if ($slMenit) {
@@ -449,6 +457,7 @@ function rez_uloz(array $p, ?array $puvodni, bool $potvrdit): array
             if (!$sleva) return ["Slevový kód „{$kod}“ v kartotéce není. Zkontrolujte ho podle e-mailu zákazníka, nebo pole nechte prázdné.", []];
             if ($sleva['rezervace_id'] && (int)$sleva['rezervace_id'] !== (int)($puvodni['id'] ?? 0))
                 return ["Slevový kód {$kod} už byl uplatněn" . ($sleva['uplatneno'] ? ' (' . date('j. n. Y', strtotime($sleva['uplatneno'])) . ')' : '') . '. Platí jen na jednu masáž.', []];
+            if ($platba === 'darek') return ['Slevový kód u dárku od salonu nemá smysl. Kód smažte, ať ho zákazník může použít příště.', []];
             if ($platba === 'bonus') return ['Slevu z e-mailu nejde spojit s masáží zdarma z věrnostní kartičky. Kód smažte, nebo zvolte jinou platbu.', []];
             if (empty($p['presto'])) {
                 if ($sleva['plati_do'] < $p['datum']) return ["Slevový kód {$kod} platil jen do " . date('j. n. Y', strtotime($sleva['plati_do'])) . '. Kód smažte, nebo zaškrtněte „Přesto uložit“.', []];
@@ -504,6 +513,8 @@ function rez_uloz(array $p, ?array $puvodni, bool $potvrdit): array
         if ($maserna) q('UPDATE rezervace SET maserna=? WHERE id=?', [$maserna, $rid]);
         zapis_log('rezervace_nova', "#$rid $zac");
     }
+
+    if (($platba === 'darek') !== $jizDarek && function_exists('darek_zapis')) darek_zapis($rid, $platba === 'darek');   // kdo dárek dal (Správa → Pokladna)
 
     // kód dárkového poukazu nahlášený při objednání (telefon / recepce): jen se poznamená, odečte se až v detailu rezervace při příchodu
     if (array_key_exists('poukaz_kod', $p)) q('UPDATE rezervace SET poukaz_kod=? WHERE id=?', [mb_substr(trim(preg_replace('~[\x00-\x1F\x7F]+~', ' ', (string)$p['poukaz_kod'])), 0, 60), $rid]);
@@ -578,7 +589,7 @@ function rez_formular(array $v, bool $novy, string $tlacitko, int $rezId = 0): v
       <div class="grid3">
         <label id="lmas">Masérka<select name="maserka_id"><?= maserky_select(isset($v['maserka_id']) ? (int)$v['maserka_id'] : null) ?></select></label>
         <label id="lmas2" hidden>2. masérka (párová)<select name="maserka2_id"><?= maserky_select(isset($v['maserka2_id']) ? (int)$v['maserka2_id'] : null, true, '— vyberte —') ?></select></label>
-        <label>Platba<select name="platba"><?= moznosti(PLATBY, $v['platba'] ?? '') ?></select></label>
+        <label>Platba<select name="platba"><?= moznosti(platby_volby((string)($v['platba'] ?? '')), $v['platba'] ?? '') ?></select></label>
         <label>Cena (Kč)<input type="number" name="cena" value="<?= h($v['cena'] ?? '') ?>" placeholder="podle ceníku"></label>
       </div>
       <?php $slKod = (string)($v['sleva_kod'] ?? ($rezId ? qv('SELECT s.kod FROM slevy s JOIN rezervace r ON r.sleva_id=s.id WHERE r.id=?', [$rezId]) : '')); ?>

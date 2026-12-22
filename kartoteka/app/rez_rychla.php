@@ -112,7 +112,7 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
           <div><p class="rr-t">Objednal se</p><div class="rr-r" id="rrZdroj">
             <?php foreach (['telefon' => 'Telefonicky', 'osobne' => 'Osobně', 'recepce' => 'Jinak'] as $k => $n): ?><button type="button" class="rr-c" data-k="<?= $k ?>"><?= $n ?></button><?php endforeach ?></div></div>
           <div><p class="rr-t">5 · Platba</p><div class="rr-r" id="rrPl">
-            <?php foreach (PLATBY as $k => $n): ?><button type="button" class="rr-c" data-k="<?= h($k) ?>"><?= h($k === '' ? 'Neurčeno' : $n) ?></button><?php endforeach ?></div>
+            <?php foreach (platby_volby((string)($v['platba'] ?? '')) as $k => $n): ?><button type="button" class="rr-c" data-k="<?= h($k) ?>"><?= h($k === '' ? 'Neurčeno' : $n) ?></button><?php endforeach ?></div>
             <div id="rrPk" hidden style="margin-top:8px"><label>🎁 Kód poukazu nebo číslo objednávky <span class="muted small">(nepovinné – jen se poznamená, odečte se až při příchodu v detailu rezervace)</span>
               <input name="poukaz_kod" id="rrPkKod" value="<?= h($v['poukaz_kod'] ?? '') ?>" maxlength="60" placeholder="např. 26210 nebo TM-26-ABCDE" autocapitalize="characters"></label>
               <div class="small" id="rrPkInfo"></div></div></div>
@@ -337,7 +337,7 @@ function rez_rychla_stranka(array $v, ?string $chyba, array $kol): void
         const zj = (($('jmeno').value + ' ' + $('prijmeni').value).trim()) || $('tel').value.trim();
         $('rrDoleT').textContent = [x && cas ? k.innerText.replace(/\n+/g, ' · ') : (x ? x.nazev + ' – vyberte čas' : 'Vyberte masáž'), zj || 'zákazník zatím nevybrán'].join(' · ');
         const rucni = f('cena').value !== '';
-        $('rrCena').textContent = f('platba').value === 'bonus' ? '0 Kč' : rucni ? kc(parseInt(f('cena').value) || 0) : x ? kc(x.cena) : '–';
+        $('rrCena').textContent = ['bonus', 'darek'].includes(f('platba').value) ? '0 Kč' : rucni ? kc(parseInt(f('cena').value) || 0) : x ? kc(x.cena) : '–';
         $('rrCenaP').textContent = 'Cena' + (f('sleva_kod').value.trim() && !rucni ? ' (sleva z kódu se odečte při uložení)' : '');
       }
       f('sleva_kod').addEventListener('input', souhrn);

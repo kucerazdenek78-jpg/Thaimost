@@ -1,5 +1,6 @@
 <?php
 // Dárkové poukazy: seznam, detail, nový z recepce, uplatnění.
+require_once __DIR__ . '/poukaz_historie.php';   // kdo poukaz vystavil, vydal, uplatnil
 
 function stranka_poukazy(array $u): void
 {
@@ -42,7 +43,7 @@ function stranka_poukazy(array $u): void
       <?php foreach ($rows as $pk): ?>
         <tr onclick="location='/?r=poukaz&id=<?= $pk['id'] ?>'">
           <td><a href="/?r=poukaz&id=<?= $pk['id'] ?>"><?= h($pk['kod']) ?></a><?= ($pk['motiv'] ?? '') === 'vanocni' ? ' 🎄' : '' ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><b class="small">obj. č. <?= h(poukaz_cislo_obj($pk)) ?></b><?php endif ?><?php if (trim((string)($pk['cislo_tisteny'] ?? '')) !== ''): ?><br><span class="muted small">🏠 č. <?= h($pk['cislo_tisteny']) ?></span><?php endif ?></td>
-          <td><span class="stav p-<?= h($pk['stav']) ?>"><?= h(STAVY_POUKAZU[$pk['stav']]) ?></span></td>
+          <td><span class="stav p-<?= h($pk['stav']) ?>"><?= h(STAVY_POUKAZU[$pk['stav']]) ?></span><?php if (in_array($pk['stav'], ['vydano', 'uplatneno'], true) && ($vy = poukaz_vydal_mapa()[$pk['kod']] ?? '') !== ''): ?><br><span class="muted small">vydal(a) <?= h($vy) ?></span><?php endif ?></td>
           <?php $plt = mb_strtolower((string)($pk['platba'] ?? '')); $pltTxt = str_contains($plt, 'převod') ? '🏦 převodem' : (str_contains($plt, 'hotov') ? '💵 hotově' : (trim($plt) !== '' ? h($pk['platba']) : '—')); ?>
           <td style="white-space:nowrap"><?= $pltTxt ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><span class="muted small"><?= poukaz_chce_email($pk) ? 'e-mailem' : 'osobně v salonu' ?></span><?php endif ?></td>
           <td><?= h($pk['sluzba_text'] ?: kc($pk['hodnota'])) ?></td>
@@ -92,7 +93,7 @@ function stranka_poukaz_novy(array $u): void
             $jm = trim($p['objednal_jmeno'] ?? ''); $parts = preg_split('~\s+~', $jm, 2);
             q('UPDATE poukazy SET zakaznik_id=? WHERE id=?', [zakaznik_najdi_nebo_zaloz($tel, $parts[0] ?? '', $parts[1] ?? '', trim($p['objednal_email'] ?? '')), $id]);
         }
-        zapis_log('poukaz_novy', $kod);
+        zapis_log('poukaz_novy', $kod . ($stav === 'vydano' ? ' vydano' : ''), eet_prijal());
         $razZ = poukaz_razitko($id);   // zaplacený poukaz = razítko kupujícímu
         flash("Poukaz $kod vystaven." . ($razZ ? ' Kupující dostal razítko na věrnostní kartičku.' : ''));
         // poukaz zaplacený na recepci hotově / kartou = tržba na místě (EET)
@@ -139,6 +140,7 @@ function stranka_poukaz_novy(array $u): void
         <label>E-mail<input name="objednal_email" type="email"></label>
       </div>
       <label>Poznámka<input name="poznamka"></label>
+      <?= eet_prijal_volba('Vystavil(a) a vydal(a)') ?>
       <label class="check"><input type="checkbox" name="zaplaceno" value="1" checked> Zaplaceno a předáno teď</label>
       <button class="btn primary">Vystavit</button>
     </form>
@@ -179,7 +181,7 @@ function stranka_poukaz(array $u): void
             }
             q('UPDATE poukazy SET stav=? WHERE id=?', [$_POST['stav'], $id]);
             if (in_array($_POST['stav'], ['zaplaceno', 'vydano'], true) && poukaz_razitko($id) && empty($p['razitko_zak_id'])) flash('Kupující dostal razítko na věrnostní kartičku za nákup poukazu.');
-            zapis_log('poukaz_stav', "$p[kod] $_POST[stav]");
+            zapis_log('poukaz_stav', "$p[kod] $_POST[stav]", eet_prijal());
             flash('Stav změněn.');
             if ($_POST['stav'] === 'uplatneno' && poukaz_email_uplatneno($p)) flash('Kupujícímu odešel děkovný e-mail o uplatnění na ' . $p['objednal_email'] . '.');
             // zrušení: zákazník dostane e-mail (u nezaplacené objednávky s výzvou, ať neplatí)
@@ -196,7 +198,7 @@ function stranka_poukaz(array $u): void
                 $plat = trim((string)$p['platba']) !== '' ? $p['platba'] : 'hotově';
                 q("UPDATE poukazy SET cislo_tisteny=?, platba=?, stav='vydano' WHERE id=?", [$cislo, $plat, $id]);
                 if (poukaz_razitko($id) && empty($p['razitko_zak_id'])) flash('Kupující dostal razítko na věrnostní kartičku za nákup poukazu.');
-                zapis_log('poukaz_vydan_recepce', "$p[kod] č. $cislo");
+                zapis_log('poukaz_vydan_recepce', "$p[kod] č. $cislo" . ($p['stav'] === 'objednano' ? ' (zaplaceno hotově)' : ''), eet_prijal());
                 flash("Vydáno na recepci pod číslem předtištěného poukazu $cislo – zaplaceno hotově, poukaz je aktivní.");
                 if (function_exists('eet_poukaz_prodej') && $p['stav'] === 'objednano') eet_poukaz_prodej($id, 'hotove');
             }
@@ -206,6 +208,10 @@ function stranka_poukaz(array $u): void
             q('UPDATE poukazy SET platnost_do=?, poznamka=?, zakaznik_id=COALESCE(?, zakaznik_id), pro_koho=?, od_koho=?, venovani=?, cislo_tisteny=? WHERE id=?',
                 [$platnost, trim($_POST['poznamka'] ?? ''), $zid, trim($_POST['pro_koho'] ?? ''), trim($_POST['od_koho'] ?? ''), mb_substr(trim($_POST['venovani'] ?? ''), 0, 200), trim($_POST['cislo_tisteny'] ?? ''), $id]);
             if (isset($_POST['motiv']) && poukaz_motiv_dostupny((string)$_POST['motiv'])) q('UPDATE poukazy SET motiv=? WHERE id=?', [$_POST['motiv'], $id]);
+            $nove = q1('SELECT * FROM poukazy WHERE id=?', [$id]); $zm = [];
+            foreach (['platnost_do' => 'platnost', 'zakaznik_id' => 'držitel', 'pro_koho' => 'pro koho', 'od_koho' => 'od koho', 'venovani' => 'přání', 'cislo_tisteny' => 'číslo tištěného', 'motiv' => 'vzhled', 'poznamka' => 'poznámka'] as $k => $n)
+                if ((string)$nove[$k] !== (string)$p[$k]) $zm[] = $k === 'platnost_do' ? 'platnost ' . ($p[$k] ? date('j. n. Y', strtotime($p[$k])) : '—') . ' → ' . ($nove[$k] ? date('j. n. Y', strtotime($nove[$k])) : '—') : $n;
+            if ($zm) zapis_log('poukaz_upraven', $p['kod'] . ' ' . implode(', ', $zm));
             flash('Uloženo.');
         } elseif ($akce === 'email') {
             $komu = trim($_POST['email'] ?? '');
@@ -225,11 +231,11 @@ function stranka_poukaz(array $u): void
         }
         presmeruj("/?r=poukaz&id=$id");
     }
-    $pohyby = q('SELECT * FROM poukaz_pohyby WHERE poukaz_id=? ORDER BY cas DESC', [$id])->fetchAll();
     $zak = $p['zakaznik_id'] ? q1('SELECT * FROM zakaznici WHERE id=?', [$p['zakaznik_id']]) : null;
 
     // zaškrtávátko u uplatnění bez rezervace (jen když běží EET a poukaz je na částku); odškrtnout při úklidu starých poukazů
     $eetVolba = function_exists('eet_zapnuto') && eet_zapnuto() && !eet_poukaz_na_sluzbu($p) ? '<label class="check small"><input type="checkbox" name="eet" value="1" checked> zákazník ho teď uplatnil v salonu (EET)</label>' : '';
+    $hist = poukaz_historie($p); $vydal = poukaz_vydal($hist);
     hlavicka('Poukaz ' . $p['kod'], 'poukazy'); ?>
     <?= function_exists('ods_html') ? ods_html((int)$p['id']) : '' ?>
     <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?><?= trim((string)($p['kampan'] ?? '')) !== '' ? ' · přišel z: ' . h($p['kampan']) : '' ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
@@ -266,6 +272,7 @@ function stranka_poukaz(array $u): void
               <?php foreach (q("SELECT id, prijato, castka_hal FROM platby WHERE poukaz_id=? AND stav='sparovano'", [$p['id']])->fetchAll() as $pl): ?>
                 <br>💳 <a href="/?r=nastaveni&amp;sekce=platby&amp;f=sparovano">platba <?= h(number_format($pl['castka_hal'] / 100, 0, ',', ' ')) ?> Kč z <?= h(date('j. n. Y', strtotime($pl['prijato']))) ?></a>
               <?php endforeach ?></dd>
+            <?php if ($vydal): ?><dt>Vydal(a)</dt><dd><b><?= h($vydal[0]) ?></b> <span class="muted small"><?= h(datum_cz($vydal[1])) ?> · <a href="#historie">celá historie</a></span></dd><?php endif ?>
             <dt>Vytvořeno</dt><dd><?= h(datum_cz($p['vytvoreno'])) ?> (<?= h($p['zdroj']) ?>)</dd>
             <?php if ($zak): ?><dt>Držitel</dt><dd><a href="/?r=zakaznik&id=<?= $zak['id'] ?>"><?= h(jmeno_z($zak)) ?></a></dd><?php endif ?>
           </dl>
@@ -293,12 +300,7 @@ function stranka_poukaz(array $u): void
           <label>Poznámka (interní)<textarea name="poznamka" rows="2"><?= h($p['poznamka']) ?></textarea></label>
           <button class="btn">Uložit</button>
         </form>
-        <section class="card">
-          <h2>Pohyby</h2>
-          <?php if (!$pohyby): ?><p class="muted">Zatím nic nečerpáno.</p><?php endif ?>
-          <?php foreach ($pohyby as $m): ?><p><?= h(datum_cz($m['cas'])) ?> · <b><?= kc($m['castka']) ?></b> · <?= h($m['poznamka']) ?> <span class="muted small"><?= h($m['kdo']) ?></span>
-            <?= $m['rezervace_id'] ? '· <a href="/?r=rezervace&id=' . $m['rezervace_id'] . '">rezervace</a>' : '' ?></p><?php endforeach ?>
-        </section>
+        <?= poukaz_historie_karta($hist) ?>
       </div>
       <div>
         <section class="card side">
@@ -308,6 +310,7 @@ function stranka_poukaz(array $u): void
             <h3>🏠 Vydat na recepci</h3>
             <p class="muted small">Zákazník si poukaz vyzvedl osobně a platí hotově. Zapište číslo předtištěného poukazu, který jste mu dali – tím se označí jako zaplacený hotově a aktivní.</p>
             <label>Číslo předtištěného poukazu<input name="cislo_tisteny" value="<?= h($p['cislo_tisteny'] ?? '') ?>" required placeholder="např. 0247"></label>
+            <?= eet_prijal_volba('Vydal(a) a peníze přijal(a)') ?>
             <button class="btn primary" style="width:100%">✓ Vydat – zaplaceno hotově</button>
           </form>
           <hr>
