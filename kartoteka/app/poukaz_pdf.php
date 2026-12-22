@@ -237,7 +237,7 @@ function poukaz_motiv_smaz(string $m): void
  * commit (adresa se nemění) a každý soubor se před uložením ověří podle SHA-256, takže nelze podstrčit jiný obsah.
  * Soubory, které už na disku jsou, se nestahují. Při změně podkladů se tady změní commit a součty.
  */
-const POUKAZ_ZDROJ = 'https://raw.githubusercontent.com/kucerazdenek78-jpg/thaimost/5381a38586c2c9e062eff7e1da9967de983b8667/kartoteka/';
+const POUKAZ_ZDROJ = 'https://raw.githubusercontent.com/kucerazdenek78-jpg/thaimost/28fce08c45fc09c2bb7b07d627cfb66c81ba3c1a/kartoteka/';
 const POUKAZ_PODKLADY = [   // cesta v kartotéce => SHA-256
     'app/poukaz/sablona.pdf' => '3cca0433bba07b83f97a5e76f325769d2a2a2512da78c9e3f7238c917c4207c5',
     'app/poukaz/pismo.ttf' => '795ff699ad2fdcfa5ce3585f35e0e8938b739d2cb30ae55961aeccd7fe514a19',
