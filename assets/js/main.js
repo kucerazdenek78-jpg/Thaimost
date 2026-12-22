@@ -327,54 +327,6 @@
   /* česky „Prosím vyplňte jméno, vyplňte telefon.“; v en/de jsou překlady celé věty („Please enter your name“) → za sebou */
   const chybyText = chyby => (T.lang === "cs" ? T("Prosím {seznam}.", { seznam: chyby.join(", ") }) : chyby.map(x => x + ".").join(" "));
 
-  /* kontrola e-mailu před odesláním: překlep v adrese = poukaz nedorazí (22. 12. 2026) */
-  const DOMENY = ["seznam.cz", "gmail.com", "email.cz", "centrum.cz", "atlas.cz", "post.cz", "volny.cz", "outlook.com", "outlook.cz", "hotmail.com", "icloud.com", "yahoo.com", "tiscali.cz"];
-  const PRAVE = ["mail.com", "email.com", "gmx.com", "gmx.net", "gmx.de", "ymail.com", "yahoo.de", "hotmail.cz", "hotmail.de", "outlook.de", "centrum.sk", "atlas.sk", "post.sk"];
-  const vzdalenost = (a, b) => {
-    const m = [[...Array(b.length + 1).keys()]];
-    for (let i = 1; i <= a.length; i++) {
-      m[i] = [i];
-      for (let j = 1; j <= b.length; j++) {
-        m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) m[i][j] = Math.min(m[i][j], m[i - 2][j - 2] + 1);   // přehozená písmena
-      }
-    }
-    return m[a.length][b.length];
-  };
-  const navrhEmailu = mail => {
-    const i = mail.lastIndexOf("@"), dom = mail.slice(i + 1).toLowerCase();
-    if (DOMENY.includes(dom) || PRAVE.includes(dom)) return "";
-    const jinak = { "gmail.cz": "gmail.com", "seznam.com": "seznam.cz", "icloud.cz": "icloud.com" }[dom];
-    if (jinak) return mail.slice(0, i + 1) + jinak;
-    const kand = DOMENY.map(x => [vzdalenost(dom, x), x]).sort((a, b) => a[0] - b[0])[0];
-    return kand[0] <= (kand[1].length > 8 ? 2 : 1) ? mail.slice(0, i + 1) + kand[1] : "";
-  };
-  let mailPotvrzen = "";
-  const overMail = (mail, posilaSePoukaz) => {
-    const odesli = () => { mailPotvrzen = $("#mail").value.trim(); $("#vForm").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); };
-    const otazka = posilaSePoukaz ? T("Na tuhle adresu vám pošleme poukaz:") : T("Na tuhle adresu vám pošleme potvrzení objednávky:");
-    const dlg = document.createElement("dialog");
-    if (!dlg.showModal) { if (confirm(otazka + "\n\n" + mail)) odesli(); else $("#mail").focus(); return; }
-    const navrh = navrhEmailu(mail);
-    dlg.className = "mail-dlg";
-    dlg.setAttribute("aria-labelledby", "mailDlgH");
-    dlg.innerHTML = `<h3 id="mailDlgH">${V.esc(T("Je e-mail napsaný správně?"))}</h3><p>${V.esc(otazka)}</p><p class="adr">${V.esc(mail)}</p>
-      ${navrh ? `<p class="pozor">${V.esc(T("Pozor, nevypadá to jako překlep? Neměli jste na mysli tuhle adresu?"))}<button type="button" class="btn btn-gold" data-a="navrh">${V.esc(navrh)}</button></p>` : ""}
-      <p class="hint">${V.esc(T("Stačí jedno špatné písmeno a e-mail nedorazí."))}</p>
-      <div class="btns"><button type="button" class="btn btn-dark" data-a="ano">${V.esc(T("Ano, odeslat objednávku"))}</button><button type="button" class="btn btn-ghost" data-a="ne">${V.esc(T("Opravit e-mail"))}</button></div>`;
-    dlg.addEventListener("click", ev => {
-      const b = ev.target.closest("[data-a]"); if (!b) return;
-      if (b.dataset.a === "navrh") $("#mail").value = navrh;
-      dlg.close(b.dataset.a);
-    });
-    dlg.addEventListener("close", () => {
-      const a = dlg.returnValue; dlg.remove();
-      if (a === "ano" || a === "navrh") odesli();
-      else { const m = $("#mail"); m.scrollIntoView({ block: "center" }); m.focus(); }
-    });
-    document.body.appendChild(dlg); dlg.showModal();
-  };
-
   /* odeslání */
   $("#vForm").addEventListener("submit", e => {
     e.preventDefault();
@@ -383,12 +335,11 @@
     if (!$("#jmeno").value.trim()) chyby.push(T("vyplňte jméno"));
     if ($("#tel").value.replace(/\D/g, "").length < 9) chyby.push(T("vyplňte telefon"));
     if ($("#prevzeti").value === "email" && !/^\S+@\S+\.\S+$/.test($("#mail").value)) chyby.push(T("pro zaslání e-mailem vyplňte e-mail"));
-    else if ($("#mail").value.trim() && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]{2,}$/.test($("#mail").value.trim())) chyby.push(T("opravte e-mail, není ve správném tvaru"));
+    else if ($("#mail").value.trim() && !window.TMMail.platny($("#mail").value)) chyby.push(T("opravte e-mail, není ve správném tvaru"));
     if (!$("#gdpr").checked) chyby.push(T("potvrďte souhlas se zpracováním údajů"));
     if (chyby.length) { err.textContent = chybyText(chyby); err.style.display = "block"; return; }
     err.style.display = "none";
-    const zadanyMail = $("#mail").value.trim();
-    if (zadanyMail && zadanyMail !== mailPotvrzen) { overMail(zadanyMail, $("#prevzeti").value === "email"); return; }
+    if (window.TMMail.over($("#mail"), $("#prevzeti").value === "email" ? T("Na tuhle adresu vám pošleme poukaz:") : T("Na tuhle adresu vám pošleme potvrzení objednávky:"), T("Ano, odeslat objednávku"))) return;
 
     const d = data(), n = new Date(), p2 = x => String(x).padStart(2, "0");
     /* číslo objednávky = číslo poukazu z kartotéky (= variabilní symbol); dočasné číslo jen pro nouzový e-mail, když kartotéka neodpoví */
@@ -520,6 +471,61 @@
   });
 })();
 
+/* Společné pro objednávku poukazu i online objednání masáže */
+window.TMMail = (function () {
+  /* kontrola e-mailu před odesláním: překlep v adrese = poukaz ani potvrzení nedorazí (22. 12. 2026) */
+  const DOMENY = ["seznam.cz", "gmail.com", "email.cz", "centrum.cz", "atlas.cz", "post.cz", "volny.cz", "outlook.com", "outlook.cz", "hotmail.com", "icloud.com", "yahoo.com", "tiscali.cz"];
+  const PRAVE = ["mail.com", "email.com", "gmx.com", "gmx.net", "gmx.de", "ymail.com", "yahoo.de", "hotmail.cz", "hotmail.de", "outlook.de", "centrum.sk", "atlas.sk", "post.sk"];
+  const vzdalenost = (a, b) => {
+    const m = [[...Array(b.length + 1).keys()]];
+    for (let i = 1; i <= a.length; i++) {
+      m[i] = [i];
+      for (let j = 1; j <= b.length; j++) {
+        m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) m[i][j] = Math.min(m[i][j], m[i - 2][j - 2] + 1);   // přehozená písmena
+      }
+    }
+    return m[a.length][b.length];
+  };
+  const navrhEmailu = mail => {
+    const i = mail.lastIndexOf("@"), dom = mail.slice(i + 1).toLowerCase();
+    if (DOMENY.includes(dom) || PRAVE.includes(dom)) return "";
+    const jinak = { "gmail.cz": "gmail.com", "seznam.com": "seznam.cz", "icloud.cz": "icloud.com" }[dom];
+    if (jinak) return mail.slice(0, i + 1) + jinak;
+    const kand = DOMENY.map(x => [vzdalenost(dom, x), x]).sort((a, b) => a[0] - b[0])[0];
+    return kand[0] <= (kand[1].length > 8 ? 2 : 1) ? mail.slice(0, i + 1) + kand[1] : "";
+  };
+  /* true = formulář se ještě neposílá (otevřelo se okno); po potvrzení se odeslání formuláře spustí znovu */
+  const over = (pole, otazka, ano) => {
+    const T = window.T, esc = window.Voucher.esc, mail = pole.value.trim();
+    if (!mail || mail === pole.dataset.potvrzen) return false;
+    const odesli = () => { pole.dataset.potvrzen = pole.value.trim(); pole.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); };
+    const dlg = document.createElement("dialog");
+    if (!dlg.showModal) { if (confirm(otazka + "\n\n" + mail)) odesli(); else pole.focus(); return true; }
+    const navrh = navrhEmailu(mail);
+    dlg.className = "mail-dlg";
+    dlg.setAttribute("aria-labelledby", "mailDlgH");
+    dlg.innerHTML = `<h3 id="mailDlgH">${esc(T("Je e-mail napsaný správně?"))}</h3><p>${esc(otazka)}</p><p class="adr">${esc(mail)}</p>
+      ${navrh ? `<p class="pozor">${esc(T("Pozor, nevypadá to jako překlep? Neměli jste na mysli tuhle adresu?"))}<button type="button" class="btn btn-gold" data-a="navrh">${esc(navrh)}</button></p>` : ""}
+      <p class="hint">${esc(T("Stačí jedno špatné písmeno a e-mail nedorazí."))}</p>
+      <div class="btns"><button type="button" class="btn btn-dark" data-a="ano">${esc(ano)}</button><button type="button" class="btn btn-ghost" data-a="ne">${esc(T("Opravit e-mail"))}</button></div>`;
+    dlg.addEventListener("click", ev => {
+      const b = ev.target.closest("[data-a]"); if (!b) return;
+      if (b.dataset.a === "navrh") pole.value = navrh;
+      dlg.close(b.dataset.a);
+    });
+    dlg.addEventListener("close", () => {
+      const a = dlg.returnValue; dlg.remove();
+      if (a === "ano" || a === "navrh") odesli();
+      else { pole.scrollIntoView({ block: "center" }); pole.focus(); }
+    });
+    document.body.appendChild(dlg); dlg.showModal();
+    return true;
+  };
+  const platny = mail => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]{2,}$/.test(mail.trim());
+  return { over, platny };
+})();
+
 /* Objednat se online – žádost o termín do kartotéky salonu */
 (function () {
   const $ = s => document.querySelector(s);
@@ -553,9 +559,11 @@
     if (!$("#bJmeno").value.trim()) chyby.push(T("vyplňte jméno"));
     if (!$("#bPrijmeni").value.trim()) chyby.push(T("vyplňte příjmení"));
     if ($("#bTel").value.replace(/\D/g, "").length < 9) chyby.push(T("vyplňte telefon"));
+    if ($("#bMail").value.trim() && !window.TMMail.platny($("#bMail").value)) chyby.push(T("opravte e-mail, není ve správném tvaru"));
     if (!$("#bGdpr").checked) chyby.push(T("potvrďte souhlas"));
     if (chyby.length) { err.textContent = chybyText(chyby); err.style.display = "block"; return; }
     err.style.display = "none";
+    if (window.TMMail.over($("#bMail"), T("Na tuhle adresu vám pošleme potvrzení termínu:"), T("Ano, odeslat"))) return;
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = T("Odesílám…");
     const done = $("#bDone");
     const hotovo = html => { done.innerHTML = html; done.style.display = "block"; done.scrollIntoView({ behavior: "smooth", block: "start" }); };

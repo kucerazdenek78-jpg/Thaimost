@@ -456,5 +456,7 @@
  "opravte e-mail, není ve správném tvaru": "Please correct the email address; it is not in the correct format",
  "Platbu s objednávkou spárujeme v otevírací době obvykle do 90 minut od připsání na náš účet.": "We usually match the payment to the order within 90 minutes of it being credited to our account during opening hours.",
  "Pokud vám poukaz nedorazí e-mailem do 90 minut od připsání platby, zkontrolujte prosím i složku nevyžádané pošty (spam).": "If you do not receive the voucher by email within 90 minutes of the payment being credited, please also check your junk mail (spam) folder.",
- "Děkujeme! Potvrzení s údaji k platbě jsme poslali na e-mail <b>{mail}</b>. Poukaz vám pošleme e-mailem obvykle do 90 minut od připsání platby na náš účet.": "Thank you! We have sent a confirmation email containing your payment details to <b>{mail}</b>. We will usually email you the voucher within 90 minutes of the payment being credited to our account."
+ "Děkujeme! Potvrzení s údaji k platbě jsme poslali na e-mail <b>{mail}</b>. Poukaz vám pošleme e-mailem obvykle do 90 minut od připsání platby na náš účet.": "Thank you! We have sent a confirmation email containing your payment details to <b>{mail}</b>. We will usually email you the voucher within 90 minutes of the payment being credited to our account.",
+ "Na tuhle adresu vám pošleme potvrzení termínu:": "We will send your appointment confirmation to this address:",
+ "Ano, odeslat": "Yes, send"
 }
