@@ -77,14 +77,56 @@ function pokladna_bez_platby(string $od, string $do, string $prostredi): array
     $prvni = (string)qv('SELECT MIN(cas) FROM eet_trzby WHERE prostredi=?', [$prostredi]);
     if ($prvni === '') return [];
     $od = max($od, substr($prvni, 0, 10));
-    $rows = q("SELECT r.id, r.zacatek, r.cena, r.platba, z.jmeno, z.prijmeni, m.jmeno AS maserka FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN maserky m ON m.id=r.maserka_id
+    $rows = q("SELECT r.id, r.zacatek, r.cena, r.platba, z.jmeno, z.prijmeni, z.telefon, m.jmeno AS maserka FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN maserky m ON m.id=r.maserka_id
         WHERE r.stav='probehlo' AND r.zdroj<>'vzor' AND COALESCE(r.cena,0)>0 AND r.platba<>'bonus' AND r.zacatek>=? AND r.zacatek<? ORDER BY r.zacatek", [$od, date('Y-m-d', strtotime("$do +1 day"))])->fetchAll();
     $o = [];
     foreach ($rows as $r) {
-        $pl = (int)qv("SELECT COALESCE(SUM(castka),0) FROM eet_trzby WHERE rezervace_id=? AND prostredi=? AND typ<>'poukaz_cerpani' AND NOT (typ='storno' AND cerpano IS NOT NULL)", [$r['id'], $prostredi]) + eet_poukazem((int)$r['id']);
+        $pl = eet_prijato_v((int)$r['id'], $prostredi);
         if ($pl < (int)$r['cena']) $o[] = $r + ['chybi' => (int)$r['cena'] - $pl];
     }
     return $o;
+}
+
+/**
+ * Kontrola: co mohlo utéct. Porovnává termíny s tablety v masérnách (START = masáž opravdu běžela), s platbami a s ceníkem.
+ * Vrací [[druh, popis, řádek rezervace], …]. $jenRecepce = jen to, co má dořešit recepce, než předá tržbu.
+ */
+function pokladna_kontrola(string $od, string $do, string $prostredi, bool $jenRecepce = false): array
+{
+    $kon = date('Y-m-d', strtotime("$do +1 day")); $o = [];
+    $sel = "SELECT r.id, r.stav, r.zacatek, r.konec, r.cena, r.platba, r.sleva_id, r.zmenil, z.jmeno, z.prijmeni, z.telefon, m.jmeno AS maserka, v.cena AS cenik,
+            (SELECT MIN(x.start) FROM sezeni x WHERE x.rezervace_id=r.id AND x.start IS NOT NULL) AS start, (SELECT MAX(x.ukonceno_duvod) FROM sezeni x WHERE x.rezervace_id=r.id) AS duvod
+        FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN maserky m ON m.id=r.maserka_id LEFT JOIN varianty v ON v.id=r.varianta_id
+        WHERE r.zdroj<>'vzor' AND r.zacatek>=? AND r.zacatek<? AND ";
+    foreach (q($sel . "r.stav='potvrzeno' AND r.konec IS NOT NULL AND r.konec<? ORDER BY r.zacatek", [$od, $kon, nyni()])->fetchAll() as $x)
+        $o[] = ['potvrdit', 'Termín skončil a nikdo neoznačil, jestli zákazník přišel', $x];
+    foreach (pokladna_bez_platby($od, $do, $prostredi) as $x) $o[] = ['platba', 'Proběhlo, chybí ' . eet_kc((int)$x['chybi']), $x];
+    if ($jenRecepce) return $o;
+    foreach (q($sel . "r.stav='probehlo' AND COALESCE(r.cena,0)=0 AND r.platba<>'bonus' ORDER BY r.zacatek", [$od, $kon])->fetchAll() as $x)
+        $o[] = ['cena', 'Proběhlo bez ceny a není to masáž zdarma za razítka', $x];
+    foreach (q($sel . "r.stav='probehlo' AND r.cena>0 AND r.cena<v.cena AND r.sleva_id IS NULL AND r.platba<>'bonus' ORDER BY r.zacatek", [$od, $kon])->fetchAll() as $x)
+        $o[] = ['cena', 'Cena ' . eet_kc((int)$x['cena']) . ' je nižší než v ceníku (' . eet_kc((int)$x['cenik']) . ') a není u ní slevový kód', $x];
+    foreach (q($sel . "r.stav IN ('neprisel','zruseno_vcas','zruseno_pozde','odmitnuto') ORDER BY r.zacatek", [$od, $kon])->fetchAll() as $x) {
+        if ($x['start']) $o[] = ['tablet', 'Označeno „' . (STAVY[$x['stav']] ?? $x['stav']) . '“, ale na tabletu masáž v ' . date('H:i', strtotime($x['start'])) . ' začala' . (trim((string)$x['duvod']) !== '' ? ' (ukončeno: ' . $x['duvod'] . ')' : ''), $x];
+        if (($c = eet_prijato_v((int)$x['id'], $prostredi)) > 0) $o[] = ['platba', 'Označeno „' . (STAVY[$x['stav']] ?? $x['stav']) . '“, ale je u něj přijato ' . eet_kc($c), $x];
+    }
+    usort($o, fn($a, $b) => strcmp((string)$a[2]['zacatek'], (string)$b[2]['zacatek']));
+    return $o;
+}
+
+/** Přijato za rezervaci v daném prostředí (platby po odečtení storen + poukazy). */
+function eet_prijato_v(int $rezId, string $prostredi): int
+{
+    return (int)qv("SELECT COALESCE(SUM(t.castka),0) FROM eet_trzby t LEFT JOIN eet_trzby p ON p.id=t.storno_id WHERE t.rezervace_id=? AND t.prostredi=? AND COALESCE(p.typ,t.typ)='masaz'", [$rezId, $prostredi]) + eet_poukazem($rezId);
+}
+
+function pokladna_kontrola_html(array $k, string $nadpis, string $kdyzNic = ''): string
+{
+    if (!$k) return $kdyzNic === '' ? '' : '<section class="card"><h2>' . $nadpis . '</h2><p>✅ ' . $kdyzNic . '</p></section>';
+    $o = '<section class="card"><h2>' . $nadpis . ' (' . count($k) . ')</h2><div class="pk-t"><table class="tbl"><tr><th>Termín</th><th>Zákazník</th><th>Masérka</th><th>Co zkontrolovat</th></tr>';
+    foreach ($k as [$druh, $txt, $x]) $o .= '<tr><td style="white-space:nowrap">' . h(date('j. n. H:i', strtotime((string)$x['zacatek']))) . '</td><td><a href="/?r=rezervace&amp;id=' . (int)$x['id'] . '">' . h(jmeno_z($x)) . '</a></td><td>' . h($x['maserka'] ?? '—') . '</td><td>'
+        . ['potvrdit' => '⏳', 'platba' => '💰', 'cena' => '🏷', 'tablet' => '📱'][$druh] . ' ' . h($txt) . '</td></tr>';
+    return $o . '</table></div></section>';
 }
 
 // ------------------------------------------------------------------ předání hotovosti
@@ -153,6 +195,7 @@ function stranka_predani(array $u): void
     <?= eet_test_pruh() ?>
     <?php if (eet_rezim() === 'vypnuto'): ?><p class="flash warn">Zapisování plateb je zatím vypnuté.</p><?php endif ?>
     <?php if (count($lide) > 1): ?><form method="get" style="margin-bottom:12px"><input type="hidden" name="r" value="nastaveni"><input type="hidden" name="sekce" value="predani"><label>Kdo<select name="kdo" onchange="this.form.submit()" style="max-width:280px"><?php foreach ($lide as $j): ?><option<?= $j === $kdo ? ' selected' : '' ?>><?= h($j) ?></option><?php endforeach ?></select></label></form><?php endif ?>
+    <?= pokladna_kontrola_html(pokladna_kontrola(date('Y-m-d'), date('Y-m-d'), $pr, true), '⚠ Než předáte tržbu, dořešte dnešní termíny') ?>
     <div class="cols"><div>
       <section class="card"><h2><?= h($kdo) ?> má mít v hotovosti</h2>
         <p style="font-size:2.6rem;font-weight:700;line-height:1.1;margin:.1em 0"><?= eet_kc($st['hotove']) ?></p>
@@ -207,7 +250,6 @@ function stranka_pokladna(array $u): void
         exit;
     }
     $s = pokladna_soucty($radky); $c = $s['celkem']; $prijato = $c['hotove'] + $c['qr'] + $c['sek'];
-    $chybi = pokladna_bez_platby($od, $do, $pr);
     $kc = fn($x) => (int)$x === 0 ? '<span class="muted">—</span>' : eet_kc((int)$x);
     $obd = date('j. n. Y', strtotime($od)) . ($do !== $od ? ' – ' . date('j. n. Y', strtotime($do)) : '');
     $zde = '/?r=nastaveni&sekce=pokladna&o=' . $o . ($o === 'vlastni' ? "&od=$od&do=$do" : '');
@@ -238,8 +280,7 @@ function stranka_pokladna(array $u): void
       <div><span>🎁 Uplatněno poukazem</span><b><?= eet_kc($c['poukaz']) ?></b><span class="muted">zaplaceno už dřív</span></div>
     </div>
 
-    <?php if ($chybi): ?><section class="card"><h2>⚠ Proběhlé masáže bez celé platby (<?= count($chybi) ?>)</h2><div class="pk-t"><table class="tbl"><tr><th>Kdy</th><th>Zákazník</th><th>Masírovala</th><th class="n">Chybí</th></tr>
-      <?php foreach ($chybi as $r): ?><tr><td><?= h(date('j. n. H:i', strtotime($r['zacatek']))) ?></td><td><a href="/?r=rezervace&amp;id=<?= (int)$r['id'] ?>#eet"><?= h(jmeno_z($r)) ?></a></td><td><?= h($r['maserka'] ?? '—') ?></td><td class="n"><b><?= eet_kc($r['chybi']) ?></b></td></tr><?php endforeach ?></table></div></section><?php endif ?>
+    <?= pokladna_kontrola_html(pokladna_kontrola($od, $do, $pr), '🔎 Ke kontrole', eet_zapnuto() ? 'Všechny termíny jsou označené a zaplacené.' : 'Všechny termíny jsou označené. Platby se začnou hlídat se zapnutím EET.') ?>
 
     <div class="pk-dve">
       <section class="card"><h2>Kdo přijal peníze</h2>
