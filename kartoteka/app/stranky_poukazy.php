@@ -494,6 +494,7 @@ function zakaznik_poukazy_karta(array $poukazy): string
         if ($p['stav'] === 'uplatneno' && ($u = qv('SELECT MAX(cas) FROM poukaz_pohyby WHERE poukaz_id=?', [$p['id']]))) $dal[] = 'využitý ' . date('j. n. Y', strtotime($u));
         $o .= '<a href="/?r=poukaz&amp;id=' . (int)$p['id'] . '" style="display:block;border-top:1px solid var(--bd);padding:12px 0;color:inherit;text-decoration:none">'
             . '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between"><b>' . h($p['kod']) . '</b><span class="stav p-' . $css . '">' . h($txt) . '</span></span>'
+            . (trim((string)($p['vs'] ?? '')) !== '' ? '<span style="display:block;margin-top:4px">VS <b>' . h($p['vs']) . '</b>' . ((int)$p['hodnota'] > 0 ? ' · ' . h(kc((int)$p['hodnota'])) : '') . '</span>' : '')
             . '<span style="display:block;margin-top:4px">' . h($co) . '</span>'
             . '<span style="display:block;margin-top:4px;font-weight:600' . ($pl ? ';color:' . $pl[1] : '') . '">' . h($platba) . '</span>'
             . '<span class="muted small" style="display:block;margin-top:2px">' . (($p['zdroj'] ?? '') === 'web' ? 'Objednáno ' : 'Vystaveno ') . date('j. n. Y', strtotime($p['vytvoreno'])) . ($dal ? ' · ' . h(implode(' · ', $dal)) : '') . '</span></a>';
