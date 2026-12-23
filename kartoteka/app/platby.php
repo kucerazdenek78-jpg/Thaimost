@@ -4,6 +4,8 @@
 // Zaplaceno se poukaz označí až po potvrzení na stránce Správa → Platby (nebo automaticky, je-li to zapnuté,
 // avízo přišlo od nastavené adresy banky a sedí VS i částka). Schránka se jen čte: zprávy zůstanou nepřečtené.
 
+require_once __DIR__ . '/nedorucene.php';   // vrácené e-maily (nedoručeno zákazníkovi)
+
 const PLATBY_INTERVALY = [15 => 'každých 15 minut', 30 => 'každých 30 minut', 60 => 'každou hodinu', 120 => 'každé 2 hodiny', 240 => 'každé 4 hodiny', 0 => 'vypnuto – jen ručně tlačítkem'];
 /** Jak často se schránka plateb načítá sama (minuty, 0 = vypnuto). Výchozí 1 hodina. */
 function platby_interval(): int { $m = (int)posta_n('platby.interval', '60'); return array_key_exists($m, PLATBY_INTERVALY) ? $m : 60; }
@@ -266,6 +268,7 @@ function platby_priprav_tik(): void
     static $hotovo = false;
     if ($hotovo || PHP_SAPI === 'cli') return;
     $hotovo = true;
+    nedor_tik();
     try {
         $min = platby_interval();
         if ($min === 0 || !platby_nastaveno()) return;

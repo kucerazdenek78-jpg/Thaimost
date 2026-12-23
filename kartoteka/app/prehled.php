@@ -47,6 +47,7 @@ function stranka_web(array $u): void
     hlavicka('Přišlo', 'web'); ?>
     <h1 style="margin:.2em 0 0">📥 Přišlo z webu</h1>
     <p class="muted small">Nové žádosti o termín a objednávky poukazů z webu. Žádosti se zatím jen vyřizují (zavoláte zákazníkovi) – online plánování masáží přibude ve 2. fázi od nového roku. Vyřízené zůstanou vidět dole.</p>
+    <?= nedor_banner() ?>
     <?php if (!$zadosti && !$webPoukazy): ?>
       <p class="flash ok" style="margin-top:12px">Nic nového z webu. ✓</p>
     <?php endif ?>

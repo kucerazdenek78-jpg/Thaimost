@@ -34,6 +34,7 @@ function stranka_poukazy(array $u): void
       <button type="button" class="btn" onclick="document.body.classList.add('tisk-seznam');print();document.body.classList.remove('tisk-seznam')">🖨 Vytisknout seznam</button>
       <a class="btn primary" href="/?r=poukaz_novy">+ Vystavit poukaz</a>
     </div>
+    <?= nedor_banner() ?>
     <?php if ($nPlateb = platby_ke_sparovani()): ?><p class="flash warn">💳 <?= $nPlateb ?> platb<?= $nPlateb === 1 ? 'a čeká' : ($nPlateb < 5 ? 'y čekají' : ' čeká') ?> na spárování s poukazem – <a href="/?r=nastaveni&amp;sekce=platby">otevřít Platby</a></p><?php endif ?>
     <p class="muted small"><?php foreach (['aktivni' => 'aktivní', 'objednano' => 'čekají na platbu', 'uplatnene' => '📦 archiv: uplatněné / propadlé', 'zrusene' => '🚫 archiv: zrušené', 'bezcisla' => '🏠 k doplnění čísla', 'vse' => 'vše'] as $k => $t): ?>
       <a href="/?r=poukazy&f=<?= $k ?>"<?= $f === $k ? ' class="on"' : '' ?>><?= $t ?></a> · <?php endforeach ?><?php if (je_admin()): ?> <a href="/?r=poukaz_pdf&zaloha=1" title="Všechny platné poukazy v jednom PDF (seznam + každý poukaz na stránce). Totéž chodí každé ráno e-mailem na adresu salonu.">⬇️ záloha všech platných (PDF)</a><?php endif ?></p>
@@ -43,7 +44,7 @@ function stranka_poukazy(array $u): void
       <?php foreach ($rows as $pk): ?>
         <tr onclick="location='/?r=poukaz&id=<?= $pk['id'] ?>'">
           <td><a href="/?r=poukaz&id=<?= $pk['id'] ?>"><?= h($pk['kod']) ?></a><?= ($pk['motiv'] ?? '') === 'vanocni' ? ' 🎄' : '' ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><b class="small">obj. č. <?= h(poukaz_cislo_obj($pk)) ?></b><?php endif ?><?php if (trim((string)($pk['cislo_tisteny'] ?? '')) !== ''): ?><br><span class="muted small">🏠 č. <?= h($pk['cislo_tisteny']) ?></span><?php endif ?></td>
-          <td><span class="stav p-<?= h($pk['stav']) ?>"><?= h(STAVY_POUKAZU[$pk['stav']]) ?></span><?php if (in_array($pk['stav'], ['vydano', 'uplatneno'], true) && ($vy = poukaz_vydal_mapa()[$pk['kod']] ?? '') !== ''): ?><br><span class="muted small">vydal(a) <?= h($vy) ?></span><?php endif ?></td>
+          <td><span class="stav p-<?= h($pk['stav']) ?>"><?= h(STAVY_POUKAZU[$pk['stav']]) ?></span><?php if (nedor_poukaz((int)$pk['id'])): ?><br><b class="small" style="color:var(--err)">⚠️ e-mail nedoručen</b><?php endif ?><?php if (in_array($pk['stav'], ['vydano', 'uplatneno'], true) && ($vy = poukaz_vydal_mapa()[$pk['kod']] ?? '') !== ''): ?><br><span class="muted small">vydal(a) <?= h($vy) ?></span><?php endif ?></td>
           <?php $plt = mb_strtolower((string)($pk['platba'] ?? '')); $pltTxt = $plt === 'darek' ? '🎁 dárek' : (str_contains($plt, 'převod') ? '🏦 převodem' : (str_contains($plt, 'hotov') ? '💵 hotově' : (trim($plt) !== '' ? h($pk['platba']) : '—'))); ?>
           <td style="white-space:nowrap"><?= $pltTxt ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><span class="muted small"><?= poukaz_chce_email($pk) ? 'e-mailem' : 'osobně v salonu' ?></span><?php endif ?></td>
           <td><?= h($pk['sluzba_text'] ?: kc($pk['hodnota'])) ?></td>
@@ -268,6 +269,8 @@ function stranka_poukaz(array $u): void
                 if ((string)$nove[$k] !== (string)$p[$k]) $zm[] = $k === 'platnost_do' ? 'platnost ' . ($p[$k] ? date('j. n. Y', strtotime($p[$k])) : '—') . ' → ' . ($nove[$k] ? date('j. n. Y', strtotime($nove[$k])) : '—') : $n;
             if ($zm) zapis_log('poukaz_upraven', $p['kod'] . ' ' . implode(', ', $zm));
             flash('Uloženo.');
+        } elseif (nedor_poukaz_akce($akce, $p)) {
+            // ⚠️ nedoručený e-mail: opraveno a posláno znovu, nebo vyřešeno jinak (app/nedorucene.php)
         } elseif ($akce === 'email') {
             $komu = trim($_POST['email'] ?? '');
             if (!poukaz_lze_poslat($p)) flash('Poukaz se dá poslat až po zaplacení (stav Zaplaceno nebo Vydáno).', 'err');
@@ -298,6 +301,7 @@ function stranka_poukaz(array $u): void
       <p class="muted small" style="margin-bottom:0">Zákazníkovi se nic neposlalo.<?= trim((string)$p['objednal_email']) !== '' ? ' Kdybyste to chtěli, můžete ho poslat na ' . h($p['objednal_email']) . ' níže na stránce.' : '' ?></p></section><?php endif ?>
     <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?><?= trim((string)($p['kampan'] ?? '')) !== '' ? ' · přišel z: ' . h($p['kampan']) : '' ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
     <?php $plS = poukaz_platba_stav($p); if ($plS) echo '<p style="margin:-6px 0 14px;font-weight:600;color:' . $plS[1] . '">' . h($plS[0]) . '</p>'; ?>
+    <?= nedor_poukaz_html($p) ?>
     <div class="cols">
       <div>
         <section class="card">
@@ -500,6 +504,7 @@ function zakaznik_poukazy_karta(array $poukazy): string
             . (trim((string)($p['vs'] ?? '')) !== '' ? '<span style="display:block;margin-top:4px">VS <b>' . h($p['vs']) . '</b>' . ((int)$p['hodnota'] > 0 ? ' · ' . h(kc((int)$p['hodnota'])) : '') . '</span>' : '')
             . '<span style="display:block;margin-top:4px">' . h($co) . '</span>'
             . '<span style="display:block;margin-top:4px;font-weight:600' . ($pl ? ';color:' . $pl[1] : '') . '">' . h($platba) . '</span>'
+            . (nedor_poukaz((int)$p['id']) ? '<span style="display:block;margin-top:4px;font-weight:600;color:var(--err)">⚠️ E-mail nedoručen</span>' : '')
             . '<span class="muted small" style="display:block;margin-top:2px">' . (($p['zdroj'] ?? '') === 'web' ? 'Objednáno ' : 'Vystaveno ') . date('j. n. Y', strtotime($p['vytvoreno'])) . ($dal ? ' · ' . h(implode(' · ', $dal)) : '') . '</span></a>';
     }
     return $o . '</section>';

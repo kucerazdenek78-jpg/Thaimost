@@ -8,6 +8,11 @@ const ZAK_EMAIL_STAVY = ['odeslano' => '✅ odesláno', 'ceka' => '⏳ čeká na
 /** Zpracuje akci zak_email z karty zákazníka (a přesměruje zpět). */
 function zak_email_post(array $z): void
 {
+    if (($_POST['akce'] ?? '') === 'nedor_zak') {
+        foreach (nedor_otevrene() as $n) if ($n['adresa'] === mb_strtolower(trim((string)$z['email'])) && !$n['poukazy_radky'])
+            q('UPDATE nedorucene SET vyreseno=?, vyresil=? WHERE vyreseno IS NULL AND adresa=?', [nyni(), kdo(), $n['adresa']]);
+        flash('Označeno jako vyřešené.'); presmeruj('/?r=zakaznik&id=' . (int)$z['id'] . '#email');
+    }
     if (($_POST['akce'] ?? '') !== 'zak_email') return;
     $zpet = '/?r=zakaznik&id=' . (int)$z['id'];
     $komu = trim((string)$z['email']);
@@ -37,7 +42,7 @@ function zak_email_karta(array $z): string
     $roz = $_SESSION['zak_email'] ?? null; unset($_SESSION['zak_email']);
     if (($roz['id'] ?? 0) !== (int)$z['id']) $roz = null;
     $u = posta_ucet('zakaznici');
-    $o = '<section class="card side" id="email"><h3>✉️ E-mail zákazníkovi</h3>';
+    $o = '<section class="card side" id="email"><h3>✉️ E-mail zákazníkovi</h3>' . nedor_zak_html($komu);
     if (!$platny) $o .= '<p class="muted">' . ($komu === '' ? 'Zákazník nemá vyplněný e-mail.' : 'E-mail ' . h($komu) . ' není platný.') . ' Doplňte ho v údajích a uložte.</p>';
     else {
         $o .= '<details' . ($roz ? ' open' : '') . '><summary class="btn primary" style="display:inline-block;list-style:none;cursor:pointer">Napsat e-mail</summary>'
@@ -51,10 +56,10 @@ function zak_email_karta(array $z): string
     $rows = $komu === '' ? [] : q('SELECT id, predmet, text, stav, chyba, vytvoreno, priloha_nazev FROM emaily WHERE LOWER(komu)=LOWER(?) ORDER BY id DESC LIMIT 10', [$komu])->fetchAll();
     if ($rows) {
         $o .= '<h3 style="margin-top:14px">Poslané e-maily</h3>';
-        foreach ($rows as $e) $o .= '<details style="border-top:1px solid var(--bd);padding:6px 0"><summary style="cursor:pointer"><span class="muted small">' . h(date('j. n. Y H:i', strtotime($e['vytvoreno']))) . '</span> ' . h($e['predmet'])
-            . ' <span class="small">' . (ZAK_EMAIL_STAVY[$e['stav']] ?? h($e['stav'])) . '</span></summary><p class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">' . h($e['text']) . '</p>'
+        foreach ($rows as $e) { $nd = nedor_email((int)$e['id']); $o .= '<details style="border-top:1px solid var(--bd);padding:6px 0"><summary style="cursor:pointer"><span class="muted small">' . h(date('j. n. Y H:i', strtotime($e['vytvoreno']))) . '</span> ' . h($e['predmet'])
+            . ' <span class="small">' . ($nd ? '<b style="color:var(--err)">⚠️ nedoručeno – ' . h($nd['duvod']) . '</b>' : (ZAK_EMAIL_STAVY[$e['stav']] ?? h($e['stav']))) . '</span></summary><p class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">' . h($e['text']) . '</p>'
             . ($e['priloha_nazev'] !== '' && $e['priloha_nazev'] !== '__html__' ? '<p class="small">📎 ' . h($e['priloha_nazev']) . '</p>' : '')
-            . ($e['stav'] === 'chyba' ? '<p class="warn small">' . h($e['chyba']) . '</p>' : '') . '</details>';
+            . ($e['stav'] === 'chyba' ? '<p class="warn small">' . h($e['chyba']) . '</p>' : '') . '</details>'; }
     }
     return $o . '</section>';
 }

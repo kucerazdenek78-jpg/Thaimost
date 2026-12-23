@@ -255,6 +255,7 @@ function aktualizace_spust(): void
     try { platby_zpetne_spust(); } catch (Throwable $e) {}
     try { zaplaceno_spust(); } catch (Throwable $e) {}
     try { omluva_spust(); } catch (Throwable $e) {}
+    try { if (function_exists('nedor_spust')) nedor_spust(); } catch (Throwable $e) {}
     try { platby_stav_spust(); } catch (Throwable $e) {}
     try { vypis_poukazu_spust(); } catch (Throwable $e) {}
     try { gk_stav_spust(); } catch (Throwable $e) {}
