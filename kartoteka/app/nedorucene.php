@@ -192,13 +192,14 @@ function nedor_zak_html(string $adresa): string
 /** Upozornění nahoře v Poukazech a v Přišlo z webu: důležité červeně (zaplacené první), vrácené rozesílky jen sbaleně jako nedůležité. */
 function nedor_banner(): string
 {
-    $l = array_values(array_filter(nedor_otevrene(), fn($n) => !$n['hromadny'])); $o = '';
-    $rad = fn(array $n): int => !$n['poukazy_radky'] ? 2 : ($n['poukazy_radky'][0]['stav'] === 'objednano' ? 1 : (str_contains($n['predmet'], $n['poukazy_radky'][0]['kod']) ? 0 : 2));   // vrátilo se jen potvrzení objednávky ≠ nemá poukaz
+    // nezaplacené objednávky (čekají na platbu / spárování) sem nepatří – označené zůstávají v seznamu poukazů a na stránce poukazu
+    $l = array_values(array_filter(nedor_otevrene(), fn($n) => !$n['hromadny'] && ($n['poukazy_radky'][0]['stav'] ?? '') !== 'objednano')); $o = '';
+    $rad = fn(array $n): int => $n['poukazy_radky'] && str_contains($n['predmet'], $n['poukazy_radky'][0]['kod']) ? 0 : 1;   // vrátilo se jen potvrzení objednávky ≠ nemá poukaz
     usort($l, fn($a, $b) => [$rad($a), $b['prijato']] <=> [$rad($b), $a['prijato']]);
     if ($l) {
         $o = '<div class="flash err" style="border:2px solid var(--err);border-left-width:8px"><b style="font-size:1.1rem">❗ DŮLEŽITÉ – e-mail zákazníkovi nedorazil (' . count($l) . ')</b><br><span class="small">Zavolejte mu a opravte adresu.</span><ul style="list-style:none;margin:6px 0 0;padding:0">';
         foreach ($l as $n) {
-            [$stit, $barva] = [['ZAPLACENO, NEMÁ POUKAZ', '#b3261e'], ['NEMÁ ÚDAJE K PLATBĚ', '#b45309'], ['ŠPATNÝ E-MAIL', '#6b7280']][$rad($n)];
+            [$stit, $barva] = [['ZAPLACENO, NEMÁ POUKAZ', '#b3261e'], ['ŠPATNÝ E-MAIL', '#6b7280']][$rad($n)];
             $o .= '<li style="padding:8px 0;border-top:1px solid rgba(179,38,30,.25)"><span style="display:inline-block;background:' . $barva . ';color:#fff;font-weight:700;font-size:.75rem;padding:2px 8px;border-radius:6px;margin-bottom:4px">' . $stit . '</span><br>';
             if ($p = $n['poukazy_radky'][0] ?? null) {
                 $o .= '<a href="/?r=poukaz&amp;id=' . (int)$p['id'] . '"><b>' . h(trim($p['objednal_jmeno']) ?: $p['kod']) . '</b></a> · ' . h($p['kod']) . ' · ' . h(kc((int)$p['hodnota']))
