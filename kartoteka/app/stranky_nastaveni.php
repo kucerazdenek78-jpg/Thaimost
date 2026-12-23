@@ -15,6 +15,7 @@ function stranka_nastaveni(array $u): void
     if (($_GET['sekce'] ?? '') === 'eet') { stranka_eet($u); return; }
     if (($_GET['sekce'] ?? '') === 'pokladna') { stranka_pokladna($u); return; }
     if (($_GET['sekce'] ?? '') === 'predani') { stranka_predani($u); return; }   // recepce: kolik hotovosti má předat
+    if (($_GET['sekce'] ?? '') === 'muse') { require_once __DIR__ . '/muse.php'; stranka_muse($u); return; }
     if (($_GET['sekce'] ?? '') === 'posta') { stranka_posta($u); return; }
     if (($_GET['sekce'] ?? '') === 'platby') { stranka_platby($u); return; }
     if (($_GET['sekce'] ?? '') === 'cenik_tisk') { stranka_cenik_tisk(); return; }

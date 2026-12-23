@@ -69,6 +69,9 @@ function api_route(string $cesta): void
         api_odpoved(['ok' => true, 'varianty' => $rows]);
     }
 
+    // AI asistent Muse (Meta): MCP server, jen čtení bez osobních údajů, přístup klíčem (Správa → Muse)
+    if ($cesta === '/api/mcp') { require_once __DIR__ . '/muse.php'; muse_api(); }
+
     if ($cesta === '/api/zajem' && $m === 'POST') api_zajem();
     if ($cesta === '/api/poukaz' && $m === 'POST') api_poukaz();
     if ($cesta === '/api/odstoupeni' && $m === 'POST') { require_once __DIR__ . '/odstoupeni.php'; api_odstoupeni(); }
