@@ -44,22 +44,27 @@ function dotaz_kandidati(): array
 function dotaz_url(string $token, string $a = ''): string { return rtrim(cfg()['url'] ?? '', '/') . '/api/poukaz-dotaz?t=' . $token . ($a !== '' ? '&a=' . $a : ''); }
 function dotaz_co(array $p): string { return trim((string)($p['sluzba_text'] ?? '')) !== '' ? $p['sluzba_text'] . ' (' . kc((int)$p['hodnota']) . ')' : 'poukaz na částku ' . kc((int)$p['hodnota']); }
 
+/** Co už má zákazník zaplacené (stejný telefon nebo e-mail jako zaplacený poukaz $d), od nejstaršího. */
+function dotaz_zaplacene(array $d): array
+{
+    $t = nedor_tel($d['objednal_tel']); $m = mb_strtolower(trim((string)$d['objednal_email']));
+    return array_values(array_filter(q("SELECT * FROM poukazy WHERE stav IN ('zaplaceno','vydano','uplatneno') AND zdroj<>'vzor' AND COALESCE(platba,'')<>'darek' ORDER BY vytvoreno")->fetchAll(PDO::FETCH_ASSOC),
+        fn($x) => (int)$x['id'] === (int)$d['id'] || ($t !== '' && nedor_tel($x['objednal_tel']) === $t) || ($m !== '' && mb_strtolower(trim((string)$x['objednal_email'])) === $m)));
+}
+function dotaz_radek(array $p): string { return 'č. ' . poukaz_cislo_obj($p) . ' ze dne ' . date('j. n. Y', strtotime($p['vytvoreno'])) . ' – ' . dotaz_co($p) . ($p['stav'] === 'uplatneno' ? ', už využitý' : ''); }
+
 /** E-mail: [předmět, text, html]. $ps = všechny zapomenuté objednávky zákazníka, $d = jeho zaplacený poukaz. */
 function dotaz_email(array $ps, array $d, string $token): array
 {
-    $vic = count($ps) > 1; $c = poukaz_cislo_obj($ps[0]); $cd = poukaz_cislo_obj($d);
-    $rad = array_map(fn($p) => 'č. ' . poukaz_cislo_obj($p) . ' ze dne ' . date('j. n. Y', strtotime($p['vytvoreno'])) . ', ' . dotaz_co($p), $ps);
-    $od = [
-        'Dobrý den,',
-        "děkujeme za zaplacený dárkový poukaz z objednávky č. $cd.",
-        $vic ? 'V systému nám ale zůstaly ještě vaše další objednávky, které nejsou zaplacené:' : "V systému nám ale zůstala ještě jedna vaše objednávka, která není zaplacená: $rad[0]. Nejspíš vznikla omylem, když jste objednávali znovu.",
-        $vic ? 'Nejspíš vznikly omylem, když jste objednávali znovu. Můžeme je zrušit?' : 'Můžeme ji zrušit?',
-    ];
-    $kon = 'Zaplaceného poukazu se to netýká, ten platí dál beze změny.';
+    $vic = count($ps) > 1; $c = poukaz_cislo_obj($ps[0]); $za = array_map('dotaz_radek', dotaz_zaplacene($d)); $rad = array_map('dotaz_radek', $ps);
+    $u1 = 'Dobrý den,'; $u2 = 'děkujeme za vaši objednávku dárkového poukazu. Prosíme jen o dořešení ' . ($vic ? 'objednávek, které zůstaly nezaplacené' : 'jedné objednávky, která zůstala nezaplacená') . '.';
+    $n1 = count($za) > 1 ? 'Tyto objednávky už máte zaplacené:' : 'Tuto objednávku už máte zaplacenou:'; $n2 = $vic ? 'Tyto zbývá dořešit (nezaplacené):' : 'Tuto zbývá dořešit (nezaplacená):';
+    $ot = $vic ? 'Nejspíš vznikly omylem, když jste objednávali znovu. Můžeme je zrušit?' : 'Nejspíš vznikla omylem, když jste objednávali znovu. Můžeme ji zrušit?';
+    $kon = 'Zaplacených poukazů se to netýká, ty platí dál beze změny.';
     $b1 = $vic ? 'Zrušit všechny nezaplacené' : "Zrušit objednávku č. $c"; $b2 = $vic ? 'Některou si chci nechat' : 'Chci si ji nechat a zaplatit';
-    $text = $od[0] . "\n\n" . $od[1] . "\n\n" . $od[2] . "\n\n" . ($vic ? '- ' . implode("\n- ", $rad) . "\n\n" : '') . $od[3] . "\n\n$b1:\n" . dotaz_url($token, 'zrusit') . "\n\n$b2:\n" . dotaz_url($token, 'nechat') . "\n\n$kon\n\nDěkujeme.\nThajské masáže Most\nSNP 2654/26, 434 01 Most\n+420 778 429 329 · salon@thaimost.cz\nwww.thaimost.cz\n";
-    $od = array_map('h', $od); if (!$vic) $od[2] = str_replace("č. $c ", "<b>č. $c</b> ", $od[2]);
-    if ($vic) $od[2] .= '<br>' . implode('<br>', array_map(fn($x) => '• ' . h($x), $rad));
+    $text = "$u1\n\n$u2\n\n$n1\n- " . implode("\n- ", $za) . "\n\n$n2\n- " . implode("\n- ", $rad) . "\n\n$ot\n\n$b1:\n" . dotaz_url($token, 'zrusit') . "\n\n$b2:\n" . dotaz_url($token, 'nechat') . "\n\n$kon\n\nDěkujeme.\nThajské masáže Most\nSNP 2654/26, 434 01 Most\n+420 778 429 329 · salon@thaimost.cz\nwww.thaimost.cz\n";
+    $blok = fn(string $n, array $l, string $zn, string $bg, string $f) => '<span style="display:block;background:' . $bg . ';border-radius:10px;padding:12px 16px"><b style="color:' . $f . '">' . h($n) . '</b><br>' . implode('<br>', array_map(fn($x) => $zn . ' ' . h($x), $l)) . '</span>';
+    $od = [h($u1), h($u2), $blok($n1, $za, '✅', '#e7f3ec', '#1f6b45'), $blok($n2, $rad, '⏳', '#fff3dc', '#8a5200'), h($ot)];
     $tl = fn(string $t, string $u, string $bg, string $f) => '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px"><tr><td style="background:' . $bg . ';border:1px solid #b07a3b;border-radius:10px"><a href="' . h($u) . '" style="display:inline-block;padding:13px 26px;color:' . $f . ';font-size:16px;font-weight:bold;text-decoration:none;font-family:Arial,Helvetica,sans-serif">' . h($t) . '</a></td></tr></table>';
     $html = '<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thai Most</title></head><body style="margin:0;padding:0;background:#f3ece2;font-family:Arial,Helvetica,sans-serif">'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3ece2"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#fff;border-radius:14px;overflow:hidden">'
@@ -145,6 +150,7 @@ function dotaz_stranka(): void
         $tl = fn(string $a, int $id, string $t, string $c) => '<form method="post"><input type="hidden" name="a" value="' . $a . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $c . '">' . $t . '</button></form>';
         $h = $ceka ? '<h1>' . (count($ps) > 1 ? 'Nezaplacené objednávky' : 'Nezaplacená objednávka') . '</h1>' : '<h1>Hotovo, děkujeme</h1>';
         if (count($ceka) > 1) $h .= $tl('zrusit', 0, 'Zrušit všechny (' . count($ceka) . ')', 'p') . '<p class="m">Nebo vyberte jednotlivě:</p>';
+        if ($dp = q1('SELECT * FROM poukazy WHERE id=?', [$q['druhy_id']])) $h = '<div class="za"><b>Už máte zaplaceno:</b><br>' . implode('<br>', array_map(fn($x) => '✅ ' . h(dotaz_radek($x)), dotaz_zaplacene($dp))) . '</div>' . $h;
         foreach ($ps as $p) {
             $c = h(poukaz_cislo_obj($p)); $id = (int)$p['id'];
             $h .= '<section><b>Objednávka č. ' . $c . '</b><br>' . h(dotaz_co($p)) . '<br>objednáno ' . date('j. n. Y', strtotime($p['vytvoreno']));
@@ -154,9 +160,9 @@ function dotaz_stranka(): void
             else $h .= $tl('zrusit', $id, 'Zrušit objednávku', count($ceka) > 1 ? 's' : 'p') . $tl('nechat', $id, 'Chci si ji nechat a zaplatit', 's');
             $h .= '</section>';
         }
-        $h .= '<p class="m">Zaplaceného poukazu se to netýká, ten platí dál.</p>' . $tel;
+        $h .= '<p class="m">Zaplacených poukazů se to netýká, ty platí dál.</p>' . $tel;
     }
-    echo '<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Thai Most – objednávka poukazu</title><style>body{margin:0;background:#f3ece2;font:17px/1.6 Arial,Helvetica,sans-serif;color:#3b2a1a}main{max-width:480px;margin:32px auto;background:#fff;border-radius:14px;overflow:hidden}header{background:#3b2a1a;color:#e8c98a;text-align:center;font:26px Georgia,serif;padding:18px}div{padding:22px 26px}h1{font-size:22px;line-height:1.3;margin:0 0 12px}button{width:100%;min-height:52px;font:bold 17px Arial;border-radius:10px;border:1px solid #b07a3b;margin:6px 0;cursor:pointer}.p{background:#9a6a2f;color:#fff}.s{background:#fff;color:#8a5a22}section{border-top:1px solid #eadfce;padding:14px 0}.ok{color:#1f6b45;font-weight:bold;margin:8px 0}.m{font-size:14px;color:#6b5c4b}a{color:#8a5a22}</style></head><body><main><header>Thai Most</header><div>' . $h . '</div></main></body></html>';
+    echo '<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Thai Most – objednávka poukazu</title><style>body{margin:0;background:#f3ece2;font:17px/1.6 Arial,Helvetica,sans-serif;color:#3b2a1a}main{max-width:480px;margin:32px auto;background:#fff;border-radius:14px;overflow:hidden}header{background:#3b2a1a;color:#e8c98a;text-align:center;font:26px Georgia,serif;padding:18px}div{padding:22px 26px}h1{font-size:22px;line-height:1.3;margin:0 0 12px}button{width:100%;min-height:52px;font:bold 17px Arial;border-radius:10px;border:1px solid #b07a3b;margin:6px 0;cursor:pointer}.p{background:#9a6a2f;color:#fff}.s{background:#fff;color:#8a5a22}main .za{background:#e7f3ec;border-radius:10px;padding:12px 16px;margin-bottom:18px;font-size:15px}section{border-top:1px solid #eadfce;padding:14px 0}.ok{color:#1f6b45;font-weight:bold;margin:8px 0}.m{font-size:14px;color:#6b5c4b}a{color:#8a5a22}</style></head><body><main><header>Thai Most</header><div>' . $h . '</div></main></body></html>';
     exit;
 }
 
