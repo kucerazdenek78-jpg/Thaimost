@@ -14,10 +14,16 @@ function dotaz_tabulka(): void
 
 function dotaz_poukaz(int $id): ?array { dotaz_tabulka(); return q1('SELECT * FROM poukaz_dotazy WHERE poukaz_id=?', [$id]) ?: null; }
 
+/** Jen poukazy placené převodem a posílané e-mailem. Vyzvednutí a placení v salonu ne: recepce mohla poukaz vydat a zapomněla to označit. */
+function dotaz_vhodny(array $p): bool
+{
+    return poukaz_platba_prevodem($p) && poukaz_chce_email($p) && trim((string)($p['cislo_tisteny'] ?? '')) === '';
+}
+
 /** Zaplacený poukaz téhož zákazníka s použitelným e-mailem (přednost má shoda telefonu, pak e-mail; samotné jméno nestačí), nebo null. */
 function dotaz_druhy(array $p): ?array
 {
-    if ($p['stav'] !== 'objednano') return null;
+    if ($p['stav'] !== 'objednano' || !dotaz_vhodny($p)) return null;
     $tel = nedor_tel($p['objednal_tel']); $podleMailu = null;
     foreach (array_reverse(nedor_dalsi($p)) as $x) {
         if (!in_array($x['stav'], ['zaplaceno', 'vydano', 'uplatneno'], true)) continue;
@@ -131,7 +137,7 @@ function dotaz_stranka(): void
     else {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($ps as $p) {
-                if ($p['stav'] !== 'objednano' || ($jen && $jen !== (int)$p['id'])) continue;
+                if ($p['stav'] !== 'objednano' || !dotaz_vhodny($p) || ($jen && $jen !== (int)$p['id'])) continue;
                 if ($a === 'zrusit') {
                     if (!$jen && $p['odpoved'] === 'nechat') continue;   // „zrušit všechny“ nesahá na tu, kterou si zákazník nechal
                     if (!q("UPDATE poukazy SET stav='zruseno', poznamka=TRIM(COALESCE(poznamka,'') || ' ' || ?) WHERE id=? AND stav='objednano'", ['Zrušil zákazník přes odkaz v e-mailu ' . date('j. n. Y H:i') . '.', $p['id']])->rowCount()) continue;
@@ -146,7 +152,7 @@ function dotaz_stranka(): void
             }
             $ps = $nacti();
         }
-        $ucet = salon_ucet(); $ceka = array_filter($ps, fn($p) => $p['stav'] === 'objednano' && $p['odpoved'] !== 'nechat');
+        $ucet = salon_ucet(); $ceka = array_filter($ps, fn($p) => $p['stav'] === 'objednano' && $p['odpoved'] !== 'nechat' && dotaz_vhodny($p));
         $tl = fn(string $a, int $id, string $t, string $c) => '<form method="post"><input type="hidden" name="a" value="' . $a . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $c . '">' . $t . '</button></form>';
         $h = $ceka ? '<h1>' . (count($ps) > 1 ? 'Nezaplacené objednávky' : 'Nezaplacená objednávka') . '</h1>' : '<h1>Hotovo, děkujeme</h1>';
         if (count($ceka) > 1) $h .= $tl('zrusit', 0, 'Zrušit všechny (' . count($ceka) . ')', 'p') . '<p class="m">Nebo vyberte jednotlivě:</p>';
@@ -156,6 +162,7 @@ function dotaz_stranka(): void
             $h .= '<section><b>Objednávka č. ' . $c . '</b><br>' . h(dotaz_co($p)) . '<br>objednáno ' . date('j. n. Y', strtotime($p['vytvoreno']));
             if ($p['stav'] === 'zruseno') $h .= '<p class="ok">✓ Zrušená, nic neplaťte.</p>';
             elseif ($p['stav'] !== 'objednano') $h .= '<p class="ok">✓ Už zaplacená, zrušit ji tady nejde.</p>';
+            elseif (!dotaz_vhodny($p)) $h .= '<p>Poukaz na vyzvednutí v salonu. Pokud ho už máte, je vše v pořádku a nic nedělejte. Chcete-li ho zrušit, zavolejte nám na <a href="tel:+420778429329">778 429 329</a>.</p>';
             elseif ($p['odpoved'] === 'nechat') $h .= '<p class="ok">✓ Zůstává. Údaje k platbě jsme vám poslali na ' . h($p['demail']) . '.</p>' . ($ucet !== '' ? '<p>Účet: <b>' . h($ucet) . '</b><br>Částka: <b>' . h(kc((int)$p['hodnota'])) . "</b><br>Variabilní symbol: <b>$c</b></p>" : '') . $tl('zrusit', $id, 'Přece jen zrušit', 's');
             else $h .= $tl('zrusit', $id, 'Zrušit objednávku', count($ceka) > 1 ? 's' : 'p') . $tl('nechat', $id, 'Chci si ji nechat a zaplatit', 's');
             $h .= '</section>';
@@ -195,7 +202,7 @@ function dotaz_html(array $p): string
 function dotaz_prehled(array $u): string
 {
     $k = dotaz_kandidati(); $auto = posta_n('dotaz.auto', '0') === '1';
-    $o = '<section class="card"><h2>🔁 Zapomenuté objednávky (' . count($k) . ')</h2><p class="muted small">Nezaplacené objednávky, u kterých má stejný zákazník jiný poukaz už zaplacený. Na e-mail ze zaplaceného poukazu odejde dotaz s tlačítkem na zrušení, vždy jen jednou.</p>';
+    $o = '<section class="card"><h2>🔁 Zapomenuté objednávky (' . count($k) . ')</h2><p class="muted small">Nezaplacené objednávky placené převodem, u kterých má stejný zákazník jiný poukaz už zaplacený. Poukazy na vyzvednutí v salonu tu nejsou, ty mohla recepce jen zapomenout označit. Na e-mail ze zaplaceného poukazu odejde dotaz s tlačítkem na zrušení, vždy jen jednou.</p>';
     foreach ($k as [$p, $d]) $o .= '<div style="border-top:1px solid var(--bd);padding:8px 0"><a href="/?r=poukaz&amp;id=' . (int)$p['id'] . '"><b>' . h($p['objednal_jmeno'] ?: $p['kod']) . '</b></a> · č. ' . h(poukaz_cislo_obj($p)) . ' · ' . h(kc((int)$p['hodnota'])) . ' · ' . h(nedor_stari($p['vytvoreno'])) . '<br><span class="small">zaplaceno: <a href="/?r=poukaz&amp;id=' . (int)$d['id'] . '">' . h($d['kod']) . '</a> · ' . h($d['objednal_email']) . '</span>' . dotaz_html($p) . '</div>';
     if (smi_upravit_tym($u)) $o .= '<form method="post" action="/?r=poukazy" style="border-top:1px solid var(--bd);padding-top:10px">' . csrf_pole() . '<input type="hidden" name="akce" value="dotaz_auto"><input type="hidden" name="zap" value="' . ($auto ? '0' : '1') . '"><b>Posílat automaticky: ' . ($auto ? '✅ zapnuto' : 'vypnuto') . '</b> <button class="btn">' . ($auto ? 'Vypnout' : 'Zapnout') . '</button></form>';
     return $o . '</section>';
@@ -210,5 +217,6 @@ function dotaz_spust(): void
     dotaz_tabulka();
     @file_put_contents("$dir/dotaz.json", json_encode(['cas' => nyni(), 'auto' => posta_n('dotaz.auto', '0'), 'url' => cfg()['url'] ?? '',
         'kandidati' => array_map(fn($x) => ['kod' => $x[0]['kod'], 'vs' => $x[0]['vs'], 'jmeno' => $x[0]['objednal_jmeno'], 'hodnota' => $x[0]['hodnota'], 'z' => $x[0]['vytvoreno'], 'zaplaceny' => $x[1]], dotaz_kandidati()),
+        'zpusob' => q("SELECT id, kod, vs, objednal_jmeno, objednal_tel, stav, platba, prevzeti, cislo_tisteny, zdroj, hodnota, sluzba_text, vytvoreno, poznamka FROM poukazy WHERE stav='objednano' OR id IN (SELECT poukaz_id FROM poukaz_dotazy) ORDER BY id")->fetchAll(PDO::FETCH_ASSOC),
         'dotazy' => q('SELECT d.poukaz_id, p.kod, p.stav, d.email, d.poslano, d.poslal, d.odpoved, d.odpoved_cas FROM poukaz_dotazy d JOIN poukazy p ON p.id=d.poukaz_id')->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 }

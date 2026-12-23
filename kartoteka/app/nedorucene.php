@@ -266,7 +266,7 @@ function nedor_dalsi(array $p): array
 {
     $t = fn($x) => strlen($c = preg_replace('~\D~', '', (string)$x)) >= 9 ? substr($c, -9) : '';
     $tel = $t($p['objednal_tel']); $mail = mb_strtolower(trim((string)$p['objednal_email'])); $jm = nedor_jmeno((string)$p['objednal_jmeno']); $o = [];
-    foreach (q("SELECT id, kod, vs, stav, hodnota, vytvoreno, objednal_tel, objednal_email, objednal_jmeno FROM poukazy WHERE id<>? AND stav<>'zruseno' AND vytvoreno>=? ORDER BY vytvoreno", [$p['id'], date('Y-m-d H:i:s', strtotime($p['vytvoreno'] . ' -1 day'))])->fetchAll(PDO::FETCH_ASSOC) as $x)
+    foreach (q("SELECT id, kod, vs, stav, hodnota, platba, prevzeti, vytvoreno, objednal_tel, objednal_email, objednal_jmeno FROM poukazy WHERE id<>? AND stav<>'zruseno' AND vytvoreno>=? ORDER BY vytvoreno", [$p['id'], date('Y-m-d H:i:s', strtotime($p['vytvoreno'] . ' -1 day'))])->fetchAll(PDO::FETCH_ASSOC) as $x)
         if (($tel !== '' && $t($x['objednal_tel']) === $tel) || ($mail !== '' && mb_strtolower(trim((string)$x['objednal_email'])) === $mail) || ($jm !== '' && nedor_jmeno((string)$x['objednal_jmeno']) === $jm)) $o[] = $x;
     return $o;
 }
@@ -280,7 +280,7 @@ function nedor_dalsi_html(array $p): string
         $z = $x['stav'] !== 'objednano'; $zapl = $zapl || $z;
         $o .= '<br><a href="/?r=poukaz&amp;id=' . (int)$x['id'] . '">' . h($x['kod']) . '</a> · ' . h(kc((int)$x['hodnota'])) . ' · ' . h(nedor_stari($x['vytvoreno'])) . ' · <b>' . ($z ? '✅ zaplaceno' : '⏳ nezaplaceno') . '</b>';
     }
-    return $o . ($p['stav'] === 'objednano' && $zapl ? '<br><span class="small">Nejspíš objednal znovu a zaplatil. Ověřte to a tenhle nezaplacený pak zrušte.</span>' : '') . dotaz_html($p) . '</div>';
+    return $o . ($p['stav'] === 'objednano' && $zapl ? '<br><span class="small">' . (dotaz_vhodny($p) ? 'Nejspíš objednal znovu a zaplatil. Ověřte to a tenhle nezaplacený pak zrušte.' : 'Tenhle je na vyzvednutí v salonu: ověřte, jestli ho recepce už nevydala a jen to neoznačila.') . '</span>' : '') . dotaz_html($p) . '</div>';
 }
 
 /** Upozornění nahoře v Poukazech a v Přišlo z webu: jen poukazy, zaplacené první. Ostatní vrácená pošta je na kartě zákazníka. */
