@@ -57,7 +57,7 @@ function zak_email_karta(array $z): string
     if ($rows) {
         $o .= '<h3 style="margin-top:14px">Poslané e-maily</h3>';
         foreach ($rows as $e) { $nd = nedor_email((int)$e['id']); $o .= '<details style="border-top:1px solid var(--bd);padding:6px 0"><summary style="cursor:pointer"><span class="muted small">' . h(date('j. n. Y H:i', strtotime($e['vytvoreno']))) . '</span> ' . h($e['predmet'])
-            . ' <span class="small">' . ($nd ? '<b style="color:var(--err)">⚠️ nedoručeno – ' . h($nd['duvod']) . '</b>' : (ZAK_EMAIL_STAVY[$e['stav']] ?? h($e['stav']))) . '</span></summary><p class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">' . h($e['text']) . '</p>'
+            . ' <span class="small">' . ($nd ? (nedor_hromadny($nd) ? '<span class="muted">nedoručeno (rozesílka, nedůležité)</span>' : '<b style="color:var(--err)">⚠️ nedoručeno – ' . h($nd['duvod']) . '</b>') : (ZAK_EMAIL_STAVY[$e['stav']] ?? h($e['stav']))) . '</span></summary><p class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">' . h($e['text']) . '</p>'
             . ($e['priloha_nazev'] !== '' && $e['priloha_nazev'] !== '__html__' ? '<p class="small">📎 ' . h($e['priloha_nazev']) . '</p>' : '')
             . ($e['stav'] === 'chyba' ? '<p class="warn small">' . h($e['chyba']) . '</p>' : '') . '</details>'; }
     }
