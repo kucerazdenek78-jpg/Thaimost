@@ -189,6 +189,13 @@ function nedor_zak_html(string $adresa): string
     return '';
 }
 
+/** Datum a stáří: „17. 12. 2026 (před 6 dny)“. */
+function nedor_stari(string $cas): string
+{
+    $d = (int)round((strtotime(date('Y-m-d')) - strtotime(substr($cas, 0, 10))) / 86400);
+    return date('j. n. Y', strtotime($cas)) . ' (' . ($d <= 0 ? 'dnes v ' . date('G:i', strtotime($cas)) : ($d === 1 ? 'včera' : "před $d dny")) . ')';
+}
+
 /** Upozornění nahoře v Poukazech a v Přišlo z webu: důležité červeně (zaplacené první), vrácené rozesílky jen sbaleně jako nedůležité. */
 function nedor_banner(): string
 {
@@ -207,6 +214,8 @@ function nedor_banner(): string
             } elseif ($z = q1('SELECT * FROM zakaznici WHERE LOWER(email)=? LIMIT 1', [$n['adresa']])) {
                 $o .= '<a href="/?r=zakaznik&amp;id=' . (int)$z['id'] . '#email"><b>' . h(jmeno_z($z)) . '</b></a> · „' . h($n['predmet']) . '“ · <a href="tel:' . h($z['telefon']) . '">📞 ' . h(telefon_cz($z['telefon'])) . '</a><br>';
             }
+            $kdy = $p ? $p['vytvoreno'] : (qv('SELECT vytvoreno FROM emaily WHERE id=?', [(int)$n['email_id']]) ?: $n['prijato']);
+            $o .= '<b>📅 ' . ($p ? (($p['zdroj'] ?? '') === 'web' ? 'Objednáno ' : 'Vystaveno ') : 'Posláno ') . h(nedor_stari($kdy)) . '</b><br>';
             $o .= '<span class="small">' . h($n['adresa']) . ' – ' . h($n['duvod']) . '</span></li>';
         }
         $o .= '</ul></div>';
@@ -228,7 +237,7 @@ function nedor_poukaz_html(array $p): string
     if (!($n = nedor_poukaz((int)$p['id']))) return '';
     $plat = $p['stav'] !== 'objednano';
     return '<section class="card" style="background:#fbe9e7;border-color:#e6b0aa"><h2 style="color:#8e1d15">❗ DŮLEŽITÉ – e-mail nedoručen</h2>'
-        . '<p>Zpráva pro <b>' . h($n['adresa']) . '</b> se ' . h(date('j. n. Y', strtotime($n['prijato']))) . ' vrátila: ' . h($n['duvod']) . '. ' . ($plat ? (str_contains($n['predmet'], $p['kod']) ? 'Zákazník poukaz nejspíš nemá.' : 'Bylo to jen potvrzení objednávky – ověřte, že zákazník poukaz má.') : 'Zákazník nejspíš nemá údaje k platbě.') . '</p>'
+        . '<p><b>📅 ' . (($p['zdroj'] ?? '') === 'web' ? 'Objednáno ' : 'Vystaveno ') . h(nedor_stari($p['vytvoreno'])) . '</b></p><p>Zpráva pro <b>' . h($n['adresa']) . '</b> se ' . h(date('j. n. Y', strtotime($n['prijato']))) . ' vrátila: ' . h($n['duvod']) . '. ' . ($plat ? (str_contains($n['predmet'], $p['kod']) ? 'Zákazník poukaz nejspíš nemá.' : 'Bylo to jen potvrzení objednávky – ověřte, že zákazník poukaz má.') : 'Zákazník nejspíš nemá údaje k platbě.') . '</p>'
         . (trim((string)$p['objednal_tel']) !== '' ? '<p><a class="btn" style="min-height:48px;display:inline-flex;align-items:center" href="tel:' . h($p['objednal_tel']) . '">📞 Zavolat ' . h(telefon_cz($p['objednal_tel'])) . '</a></p>' : '')
         . '<form method="post">' . csrf_pole() . '<input type="hidden" name="akce" value="nedor_posli"><label>Správný e-mail<input type="email" name="email" required value="' . h($n['adresa']) . '"></label>'
         . '<button class="btn primary">✉ Opravit a ' . ($plat ? 'poslat poukaz' : 'poslat údaje k platbě') . '</button></form>'
