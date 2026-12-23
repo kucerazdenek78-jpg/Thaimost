@@ -196,39 +196,25 @@ function nedor_stari(string $cas): string
     return date('j. n. Y', strtotime($cas)) . ' (' . ($d <= 0 ? 'dnes v ' . date('G:i', strtotime($cas)) : ($d === 1 ? 'včera' : "před $d dny")) . ')';
 }
 
-/** Upozornění nahoře v Poukazech a v Přišlo z webu: důležité červeně (zaplacené první), vrácené rozesílky jen sbaleně jako nedůležité. */
+/** Upozornění nahoře v Poukazech a v Přišlo z webu: jen poukazy, zaplacené první. Ostatní vrácená pošta je na kartě zákazníka. */
 function nedor_banner(): string
 {
     // nezaplacená objednávka se ukáže až po 2 hodinách – do té doby může platba jen čekat na spárování
-    $l = array_values(array_filter(nedor_otevrene(), fn($n) => !$n['hromadny'] && (($n['poukazy_radky'][0]['stav'] ?? '') !== 'objednano' || $n['poukazy_radky'][0]['vytvoreno'] <= date('Y-m-d H:i:s', time() - 7200)))); $o = '';
-    $rad = fn(array $n): int => !$n['poukazy_radky'] ? 2 : ($n['poukazy_radky'][0]['stav'] === 'objednano' ? 1 : (str_contains($n['predmet'], $n['poukazy_radky'][0]['kod']) ? 0 : 2));   // vrátilo se jen potvrzení objednávky ≠ nemá poukaz
+    $l = array_values(array_filter(nedor_otevrene(), fn($n) => $n['poukazy_radky'] && ($n['poukazy_radky'][0]['stav'] !== 'objednano' || $n['poukazy_radky'][0]['vytvoreno'] <= date('Y-m-d H:i:s', time() - 7200))));
+    if (!$l) return '';
+    $rad = fn(array $n): int => $n['poukazy_radky'][0]['stav'] === 'objednano' ? 1 : (str_contains($n['predmet'], $n['poukazy_radky'][0]['kod']) ? 0 : 2);
     usort($l, fn($a, $b) => [$rad($a), $b['prijato']] <=> [$rad($b), $a['prijato']]);
-    if ($l) {
-        $o = '<div class="flash err" style="border:2px solid var(--err);border-left-width:8px"><b style="font-size:1.1rem">❗ DŮLEŽITÉ – e-mail zákazníkovi nedorazil (' . count($l) . ')</b><br><span class="small">Zavolejte mu a opravte adresu.</span><ul style="list-style:none;margin:6px 0 0;padding:0">';
-        foreach ($l as $n) {
-            [$stit, $barva] = [['ZAPLACENO, NEMÁ POUKAZ', '#b3261e'], ['NEMÁ ÚDAJE K PLATBĚ', '#b45309'], ['ŠPATNÝ E-MAIL', '#6b7280']][$rad($n)];
-            $o .= '<li style="padding:8px 0;border-top:1px solid rgba(179,38,30,.25)"><span style="display:inline-block;background:' . $barva . ';color:#fff;font-weight:700;font-size:.75rem;padding:2px 8px;border-radius:6px;margin-bottom:4px">' . $stit . '</span><br>';
-            if ($p = $n['poukazy_radky'][0] ?? null) {
-                $o .= '<a href="/?r=poukaz&amp;id=' . (int)$p['id'] . '"><b>' . h(trim($p['objednal_jmeno']) ?: $p['kod']) . '</b></a> · ' . h($p['kod']) . ' · ' . h(kc((int)$p['hodnota']))
-                    . (trim((string)$p['objednal_tel']) !== '' ? ' · <a href="tel:' . h($p['objednal_tel']) . '">📞 ' . h(telefon_cz($p['objednal_tel'])) . '</a>' : '') . '<br>';
-            } elseif ($z = q1('SELECT * FROM zakaznici WHERE LOWER(email)=? LIMIT 1', [$n['adresa']])) {
-                $o .= '<a href="/?r=zakaznik&amp;id=' . (int)$z['id'] . '#email"><b>' . h(jmeno_z($z)) . '</b></a> · „' . h($n['predmet']) . '“ · <a href="tel:' . h($z['telefon']) . '">📞 ' . h(telefon_cz($z['telefon'])) . '</a><br>';
-            }
-            $kdy = $p ? $p['vytvoreno'] : (qv('SELECT vytvoreno FROM emaily WHERE id=?', [(int)$n['email_id']]) ?: $n['prijato']);
-            $o .= '<b>📅 ' . ($p ? (($p['zdroj'] ?? '') === 'web' ? 'Objednáno ' : 'Vystaveno ') : 'Posláno ') . h(nedor_stari($kdy)) . '</b><br>';
-            $o .= '<span class="small">' . h($n['adresa']) . ' – ' . h($n['duvod']) . '</span></li>';
-        }
-        $o .= '</ul></div>';
+    $o = '<div class="flash err" style="border:2px solid var(--err);border-left-width:8px"><b style="font-size:1.1rem">❗ DŮLEŽITÉ – e-mail k poukazu nedorazil (' . count($l) . ')</b><br><span class="small">Zavolejte zákazníkovi a opravte adresu.</span><ul style="list-style:none;margin:6px 0 0;padding:0">';
+    foreach ($l as $n) {
+        $p = $n['poukazy_radky'][0];
+        [$stit, $barva] = [['ZAPLACENO, NEMÁ POUKAZ', '#b3261e'], ['NEMÁ ÚDAJE K PLATBĚ', '#b45309'], ['ŠPATNÝ E-MAIL', '#6b7280']][$rad($n)];
+        $o .= '<li style="padding:8px 0;border-top:1px solid rgba(179,38,30,.25)"><span style="display:inline-block;background:' . $barva . ';color:#fff;font-weight:700;font-size:.75rem;padding:2px 8px;border-radius:6px;margin-bottom:4px">' . $stit . '</span><br>'
+            . '<a href="/?r=poukaz&amp;id=' . (int)$p['id'] . '"><b>' . h(trim($p['objednal_jmeno']) ?: $p['kod']) . '</b></a> · ' . h($p['kod']) . ' · ' . h(kc((int)$p['hodnota']))
+            . (trim((string)$p['objednal_tel']) !== '' ? ' · <a href="tel:' . h($p['objednal_tel']) . '">📞 ' . h(telefon_cz($p['objednal_tel'])) . '</a>' : '')
+            . '<br><b>📅 ' . (($p['zdroj'] ?? '') === 'web' ? 'Objednáno ' : 'Vystaveno ') . h(nedor_stari($p['vytvoreno'])) . '</b><br>'
+            . '<span class="small">' . h($n['adresa']) . ' – ' . h($n['duvod']) . '</span></li>';
     }
-    try {   // vrácené rozesílky za posledních 14 dní – jen aby šly odlišit od důležitých
-        $hr = array_filter(q('SELECT * FROM nedorucene WHERE prijato>=? ORDER BY prijato DESC', [date('Y-m-d H:i:s', strtotime('-14 days'))])->fetchAll(PDO::FETCH_ASSOC), 'nedor_hromadny');
-    } catch (Throwable $e) { $hr = []; }
-    if ($hr) {
-        $o .= '<details class="muted small" style="margin:0 0 12px"><summary style="cursor:pointer;min-height:36px;display:flex;align-items:center">▸ Nedůležité: vrácené e-maily z rozesílek (' . count($hr) . '), nic se s nimi dělat nemusí</summary><ul style="list-style:none;margin:0;padding:0 0 0 14px">';
-        foreach ($hr as $n) $o .= '<li style="padding:3px 0">' . h(date('j. n. H:i', strtotime($n['prijato']))) . ' · ' . h($n['adresa']) . ' · „' . h($n['predmet']) . '“ · ' . h($n['duvod']) . '</li>';
-        $o .= '</ul></details>';
-    }
-    return $o;
+    return $o . '</ul></div>';
 }
 
 /** Rámeček na stránce poukazu: co se vrátilo, a rovnou oprava adresy s novým odesláním. */
