@@ -194,15 +194,19 @@ function stranka_zakaznik(array $u): void
     $st = zakaznik_statistika($id);
     $bonus = zakaznik_bonus($z);
     $poukazy = zakaznik_poukazy($id);
+    $pkVse = zakaznik_poukazy_vse($z);
     $vse = q("SELECT r.*, v.popis AS var_popis, s.nazev AS sluzba, m.jmeno AS maserka FROM rezervace r
         LEFT JOIN varianty v ON v.id=r.varianta_id LEFT JOIN sluzby s ON s.id=v.sluzba_id LEFT JOIN maserky m ON m.id=r.maserka_id
         WHERE r.zakaznik_id=? ORDER BY COALESCE(r.zacatek, r.vytvoreno) DESC LIMIT 100", [$id])->fetchAll();
 
     hlavicka(jmeno_z($z), 'zakaznici'); ?>
     <h1><?= h(jmeno_z($z)) ?> <?= stitky_html(zakaznik_stitky($z, $st)) ?></h1>
+    <?= zakaznik_poukazy_souhrn($pkVse) ?>
     <div class="cols">
       <div>
         <?php zakaznik_formular($z, false) ?>
+
+        <?= zakaznik_poukazy_karta($pkVse) ?>
 
         <section class="card">
           <h2>Historie <span class="muted">(<?= count($vse) ?>)</span></h2>

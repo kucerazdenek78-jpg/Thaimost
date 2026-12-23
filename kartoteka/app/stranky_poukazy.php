@@ -429,11 +429,85 @@ function poukaz_platba_stav(array $p): ?array
     $pl = q1("SELECT prijato FROM platby WHERE poukaz_id=? AND stav='sparovano' ORDER BY id DESC LIMIT 1", [$p['id']]);
     if ($pl) return ['✅ Zaplaceno převodem, přišlo ' . date('j. n. Y', strtotime($pl['prijato'])), ...$zel];
     if (!in_array($p['stav'], ['zaplaceno', 'vydano', 'uplatneno'], true)) return null;
-    $hot = q1("SELECT 1 AS x FROM log WHERE akce='poukaz_vydan_recepce' AND substr(detail,1,?)=? AND detail LIKE '%(zaplaceno hotově)%' LIMIT 1", [mb_strlen($p['kod']) + 1, $p['kod'] . ' ']);
+    $hot = q1("SELECT 1 AS x FROM log WHERE akce IN ('poukaz_vydan_recepce','poukaz_vydan_prodejna') AND substr(detail,1,?)=? AND detail LIKE '%(zaplaceno hotově)%' LIMIT 1", [mb_strlen($p['kod']) + 1, $p['kod'] . ' ']);
     $z = mb_strtolower(trim((string)$p['platba']));
     if ($hot || str_starts_with($z, 'hotov')) return ['✅ Zaplaceno hotově', ...$zel];
     if (str_contains($z, 'prevod') || str_contains($z, 'převod')) return ['✅ Zaplaceno převodem – označeno ručně, platba z účtu není spárovaná', ...$zel];
     return ['✅ Zaplaceno' . ($z === 'karta' ? ' kartou' : ''), ...$zel];
+}
+
+/** Kdy byl poukaz zaplacený ('YYYY-MM-DD…'), nebo null, když to kartotéka nemá zapsané. */
+function poukaz_zaplaceno_kdy(array $p): ?string
+{
+    if (($p['platba'] ?? '') === 'darek' || $p['stav'] === 'objednano') return null;
+    $k = (string)$p['kod']; $n = mb_strlen($k) + 1;
+    if ($d = qv("SELECT MIN(prijato) FROM platby WHERE poukaz_id=? AND stav='sparovano'", [$p['id']])) return $d;
+    // ručně označené: první zápis, kterým se poukaz stal zaplaceným nebo vydaným
+    return qv("SELECT MIN(cas) FROM log WHERE substr(detail,1,?)=? AND ((akce IN ('poukaz_novy','poukaz_stav') AND substr(detail,?) IN ('zaplaceno','vydano')) OR akce IN ('poukaz_vydan_recepce','poukaz_vydan_prodejna'))",
+        [$n, $k . ' ', $n + 1]) ?: null;
+}
+
+/** Všechny poukazy zákazníka: koupené (i když nejsou napojené, podle telefonu/e-mailu) a uplatněné na jeho rezervacích. */
+function zakaznik_poukazy_vse(array $z): array
+{
+    $id = (int)$z['id']; $o = [];
+    foreach (q('SELECT * FROM poukazy WHERE zakaznik_id=? OR razitko_zak_id=? OR id IN (SELECT pp.poukaz_id FROM poukaz_pohyby pp JOIN rezervace r ON r.id=pp.rezervace_id WHERE r.zakaznik_id=?)', [$id, $id, $id])->fetchAll() as $p) $o[$p['id']] = $p;
+    $tel = substr(preg_replace('~\D~', '', (string)$z['telefon']), -9); $mail = trim((string)$z['email']);
+    foreach (q("SELECT * FROM poukazy WHERE (?<>'' AND REPLACE(objednal_tel,' ','') LIKE '%'||?) OR (?<>'' AND LOWER(objednal_email)=LOWER(?))", [$tel, $tel, $mail, $mail])->fetchAll() as $p)
+        if (!isset($o[$p['id']]) && poukaz_objednatel_id($p) === $id) $o[$p['id']] = $p;
+    foreach ($o as &$p) $p['koupil'] = ($k = poukaz_objednatel_id($p)) === $id || (!$k && (int)$p['zakaznik_id'] === $id && trim($p['objednal_jmeno'] . $p['objednal_tel'] . $p['objednal_email']) === '');
+    unset($p);
+    usort($o, fn($a, $b) => [$b['vytvoreno'], $b['id']] <=> [$a['vytvoreno'], $a['id']]);
+    return $o;
+}
+
+/** Platí poukaz? [klíč, text, CSS třída] */
+function poukaz_platnost_stav(array $p): array
+{
+    $do = $p['platnost_do'] ? date('j. n. Y', strtotime($p['platnost_do'])) : '';
+    if ($p['stav'] === 'zruseno') return ['ne', 'Zrušený', 'zruseno'];
+    if ($p['stav'] === 'uplatneno') return ['ne', 'Využitý', 'uplatneno'];
+    if ($p['stav'] === 'objednano') return ['ceka', 'Neaktivní, čeká na platbu', 'objednano'];
+    if ($p['stav'] === 'propadle' || ($p['platnost_do'] && $p['platnost_do'] < date('Y-m-d'))) return ['ne', 'Propadlý' . ($do ? ' ' . $do : ''), 'propadle'];
+    if ((int)$p['zustatek'] < 1) return ['ne', 'Nic nezbývá', 'uplatneno'];
+    return ['ok', 'Aktivní' . ($do ? ' do ' . $do : ''), 'vydano'];
+}
+
+/** Přehled poukazů na kartě zákazníka. */
+function zakaznik_poukazy_karta(array $poukazy): string
+{
+    $o = '<section class="card" id="poukazy" style="scroll-margin-top:110px"><h2>🎁 Poukazy <span class="muted">(' . count($poukazy) . ')</span></h2>';
+    if (!$poukazy) return $o . '<p class="muted small" style="margin:0">Zákazník zatím žádný poukaz nemá.</p></section>';
+    foreach ($poukazy as $p) {
+        [, $txt, $css] = poukaz_platnost_stav($p);
+        $kdy = poukaz_zaplaceno_kdy($p); $pl = poukaz_platba_stav($p);
+        if (!$pl) $platba = $kdy ? 'Zaplaceno ' . date('j. n. Y', strtotime($kdy)) : 'Platba není zapsaná';
+        elseif (($p['platba'] ?? '') === 'darek' || $p['stav'] === 'objednano') $platba = $pl[0];
+        else $platba = $kdy ? '✅ Zaplaceno ' . date('j. n. Y', strtotime($kdy)) . (preg_match('~hotově|převodem|kartou~u', $pl[0], $m) ? ' · ' . $m[0] : '') . (str_contains($pl[0], 'ručně') ? ' (označeno ručně)' : '')
+            : $pl[0] . ' · datum platby není zapsané';
+        $co = trim((string)$p['sluzba_text']) !== '' ? $p['sluzba_text'] : 'Na částku ' . kc((int)$p['hodnota']);
+        $dal = [];
+        if (!in_array($p['stav'], ['zruseno', 'uplatneno'], true) && (int)$p['zustatek'] !== (int)$p['hodnota']) $dal[] = 'zbývá ' . kc((int)$p['zustatek']) . ' z ' . kc((int)$p['hodnota']);
+        if (trim((string)($p['cislo_tisteny'] ?? '')) !== '') $dal[] = 'tištěný č. ' . $p['cislo_tisteny'];
+        if (trim((string)$p['pro_koho']) !== '') $dal[] = 'pro: ' . $p['pro_koho'];
+        if (!$p['koupil']) $dal[] = 'koupil někdo jiný' . (trim((string)$p['objednal_jmeno']) !== '' ? ' (' . $p['objednal_jmeno'] . ')' : '');
+        if ($p['stav'] === 'uplatneno' && ($u = qv('SELECT MAX(cas) FROM poukaz_pohyby WHERE poukaz_id=?', [$p['id']]))) $dal[] = 'využitý ' . date('j. n. Y', strtotime($u));
+        $o .= '<a href="/?r=poukaz&amp;id=' . (int)$p['id'] . '" style="display:block;border-top:1px solid var(--bd);padding:12px 0;color:inherit;text-decoration:none">'
+            . '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between"><b>' . h($p['kod']) . '</b><span class="stav p-' . $css . '">' . h($txt) . '</span></span>'
+            . '<span style="display:block;margin-top:4px">' . h($co) . '</span>'
+            . '<span style="display:block;margin-top:4px;font-weight:600' . ($pl ? ';color:' . $pl[1] : '') . '">' . h($platba) . '</span>'
+            . '<span class="muted small" style="display:block;margin-top:2px">' . (($p['zdroj'] ?? '') === 'web' ? 'Objednáno ' : 'Vystaveno ') . date('j. n. Y', strtotime($p['vytvoreno'])) . ($dal ? ' · ' . h(implode(' · ', $dal)) : '') . '</span></a>';
+    }
+    return $o . '</section>';
+}
+
+/** Řádek pod jménem: kolik má poukazů a kolik jich platí (odkaz na přehled). */
+function zakaznik_poukazy_souhrn(array $poukazy): string
+{
+    if (!$poukazy) return '';
+    $s = array_count_values(array_map(fn($p) => poukaz_platnost_stav($p)[0], $poukazy)); $t = [];
+    if ($n = $s['ok'] ?? 0) $t[] = "aktivní: $n"; if ($n = $s['ceka'] ?? 0) $t[] = "čeká na platbu: $n"; if ($n = $s['ne'] ?? 0) $t[] = "už neplatí: $n";
+    return '<p style="margin:-4px 0 14px"><a href="#poukazy" style="display:inline-block;padding:10px 0">🎁 Poukazy – ' . implode(', ', $t) . '</a></p>';
 }
 
 /** Uplatnění poukazu na rezervaci. Vrací text chyby nebo null. */
