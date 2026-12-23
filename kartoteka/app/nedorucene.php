@@ -167,6 +167,7 @@ function nedor_tik(): void
 /** Ruční spuštění a výpis pro kontrolu: data/nedorucene.req → data/nedorucene.json. */
 function nedor_spust(): void
 {
+    try { dotaz_omluva_spust(); } catch (Throwable $e) { error_log('dotaz omluva: ' . $e->getMessage()); }
     try { dotaz_spust(); } catch (Throwable $e) { error_log('dotaz: ' . $e->getMessage()); }
     $dir = dirname(cfg()['db_path']);
     if (!is_file("$dir/nedorucene.req")) return;
@@ -286,8 +287,8 @@ function nedor_dalsi_html(array $p): string
 /** Upozornění nahoře v Poukazech a v Přišlo z webu: jen poukazy, zaplacené první. Ostatní vrácená pošta je na kartě zákazníka. */
 function nedor_banner(): string
 {
-    // nezaplacená objednávka se ukáže až po 2 hodinách – do té doby může platba jen čekat na spárování
-    $l = array_values(array_filter(nedor_otevrene(), fn($n) => $n['poukazy_radky'] && ($n['poukazy_radky'][0]['stav'] !== 'objednano' || $n['poukazy_radky'][0]['vytvoreno'] <= date('Y-m-d H:i:s', time() - 7200))));
+    // objednávky na placení v salonu se nehlídají (recepce je v systému neoznačuje); nezaplacená objednávka převodem se ukáže až po 2 hodinách – do té doby může platba jen čekat na spárování
+    $l = array_values(array_filter(nedor_otevrene(), fn($n) => $n['poukazy_radky'] && !($n['poukazy_radky'][0]['stav'] === 'objednano' && !poukaz_platba_prevodem($n['poukazy_radky'][0])) && ($n['poukazy_radky'][0]['stav'] !== 'objednano' || $n['poukazy_radky'][0]['vytvoreno'] <= date('Y-m-d H:i:s', time() - 7200))));
     if (!$l) return '';
     $rad = fn(array $n): int => $n['poukazy_radky'][0]['stav'] === 'objednano' ? 1 : (str_contains($n['predmet'], $n['poukazy_radky'][0]['kod']) ? 0 : 2);
     usort($l, fn($a, $b) => [$rad($a), $b['prijato']] <=> [$rad($b), $a['prijato']]);

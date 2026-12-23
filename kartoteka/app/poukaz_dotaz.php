@@ -193,6 +193,7 @@ function dotaz_akce(array $u): void
 function dotaz_html(array $p): string
 {
     if ($p['stav'] !== 'objednano') return '';
+    if (!dotaz_vhodny($p)) return '';
     if ($q = dotaz_poukaz((int)$p['id'])) return '<p class="small" style="margin:6px 0"><b>' . ($q['odpoved'] === 'nechat' ? '💬 Zákazník si objednávku nechává (' . date('j. n. H:i', strtotime($q['odpoved_cas'])) . ')' : '✉ Dotaz na zrušení poslán ' . date('j. n. H:i', strtotime($q['poslano'])) . ' na ' . h($q['email']) . ', čeká na odpověď') . '</b></p>';
     if (!($d = dotaz_druhy($p))) return '';
     return '<form method="post" action="/?r=poukazy" style="margin:8px 0">' . csrf_pole() . '<input type="hidden" name="akce" value="dotaz_posli"><input type="hidden" name="id" value="' . (int)$p['id'] . '"><button class="btn" data-confirm="Poslat zákazníkovi na ' . h($d['objednal_email']) . ' dotaz, jestli objednávku zrušit?">✉ Zeptat se zákazníka, jestli zrušit</button></form>';
@@ -206,6 +207,34 @@ function dotaz_prehled(array $u): string
     foreach ($k as [$p, $d]) $o .= '<div style="border-top:1px solid var(--bd);padding:8px 0"><a href="/?r=poukaz&amp;id=' . (int)$p['id'] . '"><b>' . h($p['objednal_jmeno'] ?: $p['kod']) . '</b></a> · č. ' . h(poukaz_cislo_obj($p)) . ' · ' . h(kc((int)$p['hodnota'])) . ' · ' . h(nedor_stari($p['vytvoreno'])) . '<br><span class="small">zaplaceno: <a href="/?r=poukaz&amp;id=' . (int)$d['id'] . '">' . h($d['kod']) . '</a> · ' . h($d['objednal_email']) . '</span>' . dotaz_html($p) . '</div>';
     if (smi_upravit_tym($u)) $o .= '<form method="post" action="/?r=poukazy" style="border-top:1px solid var(--bd);padding-top:10px">' . csrf_pole() . '<input type="hidden" name="akce" value="dotaz_auto"><input type="hidden" name="zap" value="' . ($auto ? '0' : '1') . '"><b>Posílat automaticky: ' . ($auto ? '✅ zapnuto' : 'vypnuto') . '</b> <button class="btn">' . ($auto ? 'Vypnout' : 'Zapnout') . '</button></form>';
     return $o . '</section>';
+}
+
+/** Omluva za dotaz poslaný omylem k poukazům na vyzvednutí v salonu: objednávky zrušené přes odkaz se vrátí do původního stavu a odejde jeden e-mail.
+ *  Spouští se souborem data/dotaz-omluva.req, ke každé skupině jen jednou (odpoved='omyl'). */
+function dotaz_omluva_spust(): void
+{
+    $dir = dirname(cfg()['db_path']); if (!is_file("$dir/dotaz-omluva.req")) return;
+    @unlink("$dir/dotaz-omluva.req"); if (is_file("$dir/dotaz-omluva.req")) return;   // nejde smazat = neposílat dokola
+    dotaz_tabulka(); $sk = []; $v = [];
+    foreach (q("SELECT d.id AS did, d.skupina, d.email AS demail, d.odpoved, p.* FROM poukaz_dotazy d JOIN poukazy p ON p.id=d.poukaz_id WHERE d.odpoved<>'omyl' ORDER BY p.id")->fetchAll(PDO::FETCH_ASSOC) as $p)
+        if (!dotaz_vhodny($p)) $sk[$p['skupina']][] = $p;
+    foreach ($sk as $k => $ps) {
+        foreach ($ps as $p) {
+            if ($p['stav'] === 'zruseno' && $p['odpoved'] === 'zrusit') {
+                q("UPDATE poukazy SET stav='objednano', poznamka=TRIM(poznamka || ' ' || ?) WHERE id=? AND stav='zruseno'", ['Dotaz na zrušení odešel omylem (vyzvednutí v salonu), vráceno do původního stavu ' . date('j. n. Y') . '.', $p['id']]);
+                zapis_log('poukaz_stav', $p['kod'] . ' objednano', 'Claude na pokyn vedení');
+            }
+            q("UPDATE poukaz_dotazy SET odpoved='omyl', odpoved_cas=? WHERE id=?", [nyni(), $p['did']]);
+        }
+        $c = array_map('poukaz_cislo_obj', $ps); $cis = count($c) > 1 ? 'objednávkách č. ' . implode(', ', array_slice($c, 0, -1)) . ' a ' . end($c) : 'objednávce č. ' . $c[0];
+        $t = "Dobrý den,\n\nomlouváme se za náš předchozí e-mail o nezaplacených $cis. Odešel vám omylem, protože šlo o poukazy na vyzvednutí v salonu.\n\n"
+            . "Pokud jste si je u nás vyzvedli a zaplatili, platí dál beze změny a nemusíte nic dělat, i když jste v e-mailu potvrdili jejich zrušení. Pokud jste si je nevyzvedli a už je nechcete, také není potřeba nic řešit.\n\n"
+            . "S čímkoli vám rádi pomůžeme na 778 429 329.\n\nDěkujeme za pochopení a přejeme krásné Vánoce.\nThajské masáže Most\nSNP 2654/26, 434 01 Most\n+420 778 429 329 · salon@thaimost.cz · www.thaimost.cz\n";
+        $e = q1('SELECT id, komu, stav, chyba, text FROM emaily WHERE id=?', [posli_email($ps[0]['demail'], 'Thai Most – omluva za e-mail o nezaplacených objednávkách', $t)]);
+        zapis_log('poukaz_dotaz_omluva', implode(', ', array_column($ps, 'kod')) . ' → ' . $ps[0]['demail'], 'Claude na pokyn vedení');
+        $v[] = ['email' => $e, 'poukazy' => array_map(fn($p) => q1('SELECT kod, stav FROM poukazy WHERE id=?', [$p['id']]), $ps)];
+    }
+    @file_put_contents("$dir/dotaz-omluva.json", json_encode($v, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 }
 
 /** Výpis pro kontrolu: data/dotaz.req → dotaz.json (nic neposílá). {"auto":1} v .req zapne automatiku. */
