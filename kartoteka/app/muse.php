@@ -36,6 +36,10 @@ function muse_obdobi(array $a, string $od, string $do, int $max): array
     return [$od, $do, date('Y-m-d', strtotime("$do +1 day"))];
 }
 
+/** Vede recepce rezervace v kartotéce? Bez jediné potvrzené rezervace v období se z ní volno ani obsazenost poznat nedá. */
+function muse_kalendar_vede(string $od, string $pred): bool { return (bool)qv("SELECT 1 FROM rezervace WHERE zacatek>=? AND zacatek<? AND stav IN ('potvrzeno','probehlo') LIMIT 1", [$od, $pred]); }
+const MUSE_BEZ_KALENDARE = 'POZOR: v kartotéce není na toto období žádná potvrzená rezervace. Salon je zatím vede jinde, takže z kartotéky nejde poznat, kdy je volno ani jak je obsazeno. Neříkej, že je volno. Termín potvrdí recepce na 778 429 329.';
+
 /** Provede nástroj. Výstup nesmí obsahovat osobní údaje – sloupce se vybírají jmenovitě, nikdy SELECT * do odpovědi. */
 function muse_proved(string $n, array $a): array
 {
@@ -53,6 +57,7 @@ function muse_proved(string $n, array $a): array
         foreach (['cas_od', 'cas_do'] as $k) if (isset($a[$k]) && !(is_string($a[$k]) && preg_match('~^([01]\d|2[0-3]):[0-5]\d$~', $a[$k]))) throw new InvalidArgumentException("$k musí být HH:MM.");
         if ($od < $dnes) $od = $dnes;
         $dny = max(1, min(14, (int)($a['pocet_dni'] ?? 3)));
+        if (!muse_kalendar_vede($od, date('Y-m-d', strtotime("$od +$dny days")))) return ['sluzba' => $v['nazev'] . ' – ' . $v['popis'], 'od' => $od, 'dni' => $dny, 'spolehlive' => false, 'volno' => null, 'pozn' => MUSE_BEZ_KALENDARE];
         $vol = volne_sloty($v, (int)$v['minuty'], q('SELECT * FROM maserky WHERE aktivni=1 ORDER BY poradi')->fetchAll(), $od, $dny, 30, $a['cas_od'] ?? '', $a['cas_do'] ?? '');
         $o = []; foreach ($vol as $d => $casy) $o[] = ['datum' => $d, 'zacatky' => array_map('strval', array_keys($casy))];
         return ['sluzba' => $v['nazev'] . ' – ' . $v['popis'], 'minut' => (int)$v['minuty'], 'cena_kc' => (int)$v['cena'], 'od' => $od, 'dni' => $dny, 'volno' => $o, 'pozn' => $o ? 'Termín není rezervovaný, zapisuje ho recepce.' : 'V zadaném období není volno.'];
@@ -61,7 +66,7 @@ function muse_proved(string $n, array $a): array
         [$od, $do, $pred] = muse_obdobi($a, $dnes, $dnes, 14);
         $r = q("SELECT r.zacatek, r.konec, r.stav, s.nazev, v.popis FROM rezervace r LEFT JOIN varianty v ON v.id=r.varianta_id LEFT JOIN sluzby s ON s.id=v.sluzba_id
             WHERE r.zacatek>=? AND r.zacatek<? AND r.stav IN ('potvrzeno','probehlo','neprisel') ORDER BY r.zacatek LIMIT 500", [$od, $pred])->fetchAll(PDO::FETCH_ASSOC);
-        return ['od' => $od, 'do' => $do, 'pocet' => count($r), 'rezervace' => array_map(fn($x) => ['zacatek' => substr($x['zacatek'], 0, 16), 'konec' => substr((string)$x['konec'], 0, 16), 'sluzba' => trim($x['nazev'] . ' – ' . $x['popis'], ' –'), 'stav' => STAVY[$x['stav']] ?? $x['stav']], $r)];
+        return ['od' => $od, 'do' => $do, 'pocet' => count($r), 'rezervace' => array_map(fn($x) => ['zacatek' => substr($x['zacatek'], 0, 16), 'konec' => substr((string)$x['konec'], 0, 16), 'sluzba' => trim($x['nazev'] . ' – ' . $x['popis'], ' –'), 'stav' => STAVY[$x['stav']] ?? $x['stav']], $r)] + ($r ? [] : ['pozn' => MUSE_BEZ_KALENDARE]);
     }
     if ($n === 'prehled') {
         [$od, $do, $pred] = muse_obdobi($a, $dnes, $dnes, 366);
@@ -69,7 +74,7 @@ function muse_proved(string $n, array $a): array
         return ['od' => $od, 'do' => $do, 'rezervace' => (object)array_map(fn($x) => (int)$x['n'], array_combine(array_map(fn($k) => STAVY[$k] ?? $k, array_keys($st)), $st)),
             'cena_probehlych_kc' => (int)($st['probehlo']['kc'] ?? 0),
             'nejcastejsi_sluzby' => q("SELECT s.nazev AS sluzba, COUNT(*) AS pocet FROM rezervace r JOIN varianty v ON v.id=r.varianta_id JOIN sluzby s ON s.id=v.sluzba_id WHERE r.zacatek>=? AND r.zacatek<? AND r.stav IN ('potvrzeno','probehlo') GROUP BY s.id ORDER BY pocet DESC LIMIT 5", [$od, $pred])->fetchAll(PDO::FETCH_ASSOC),
-            'nevyrizene_zadosti_z_webu' => (int)qv("SELECT COUNT(*) FROM rezervace WHERE stav='zadost'")];
+            'nevyrizene_zadosti_z_webu' => (int)qv("SELECT COUNT(*) FROM rezervace WHERE stav='zadost'")] + (muse_kalendar_vede($od, $pred) ? [] : ['pozn' => MUSE_BEZ_KALENDARE]);
     }
     if ($n === 'poukazy_prehled') {
         [$od, $do, $pred] = muse_obdobi($a, date('Y-m-01'), $dnes, 366);
@@ -149,7 +154,8 @@ function stranka_muse(array $u): void
       <?php if ($zap): ?><form method="post" style="display:inline"><?= csrf_pole() ?><input type="hidden" name="akce" value="muse_vypnout"><button class="btn danger" data-confirm="Vypnout napojení na Muse?">Vypnout</button></form><?php endif ?>
     </section>
     <section class="card" style="max-width:760px"><h2>Jak to připojit</h2>
-      <ol><li>Tady vytvořte klíč a zkopírujte ho.</li><li>V Muse otevřete nový chat a vložte text níže.</li><li>Až si Muse řekne o přihlašovací údaje, vložte klíč.</li><li>Zkuste se zeptat: „Kdy je zítra volno na thajskou olejovou masáž?“</li></ol>
+      <ol><li>Tady vytvořte klíč a zkopírujte ho.</li><li>V Muse otevřete nový chat a vložte text níže.</li><li>Až si Muse řekne o přihlašovací údaje, vložte klíč.</li><li>Zkuste se zeptat: „Kolik poukazů se tento měsíc prodalo převodem?“</li></ol>
+      <p class="flash warn">Volné termíny a rozvrh fungují, až bude recepce zapisovat rezervace do kartotéky. Do té doby Muse odpoví, že volno nejde potvrdit, a pošle zákazníka na telefon.</p>
       <textarea id="mt" readonly rows="6" onclick="this.select()"><?= h($txt) ?></textarea><button type="button" class="btn" data-kopie="mt">Zkopírovat text</button>
     </section>
     <script>document.querySelectorAll('[data-kopie]').forEach(b => b.onclick = async () => { const e = document.getElementById(b.dataset.kopie); e.select(); try { await navigator.clipboard.writeText(e.value); } catch (x) { document.execCommand('copy'); } b.textContent = '✓ Zkopírováno'; });</script>
