@@ -8,6 +8,8 @@ function dotaz_tabulka(): void
     static $ok = false; if ($ok) return; $ok = true;
     db()->exec("CREATE TABLE IF NOT EXISTS poukaz_dotazy (id INTEGER PRIMARY KEY, poukaz_id INTEGER UNIQUE NOT NULL, druhy_id INTEGER NOT NULL, token TEXT UNIQUE NOT NULL,
         email TEXT NOT NULL, email_id INTEGER, poslano TEXT NOT NULL, poslal TEXT NOT NULL DEFAULT '', odpoved TEXT NOT NULL DEFAULT '', odpoved_cas TEXT)");
+    // víc zapomenutých objednávek jednoho zákazníka = jeden e-mail; skupina = klíč (token) prvního řádku, ten je i v odkazu
+    if (!in_array('skupina', array_column(q('PRAGMA table_info(poukaz_dotazy)')->fetchAll(PDO::FETCH_ASSOC), 'name'), true)) db()->exec("ALTER TABLE poukaz_dotazy ADD COLUMN skupina TEXT NOT NULL DEFAULT ''");
 }
 
 function dotaz_poukaz(int $id): ?array { dotaz_tabulka(); return q1('SELECT * FROM poukaz_dotazy WHERE poukaz_id=?', [$id]) ?: null; }
@@ -42,49 +44,59 @@ function dotaz_kandidati(): array
 function dotaz_url(string $token, string $a = ''): string { return rtrim(cfg()['url'] ?? '', '/') . '/api/poukaz-dotaz?t=' . $token . ($a !== '' ? '&a=' . $a : ''); }
 function dotaz_co(array $p): string { return trim((string)($p['sluzba_text'] ?? '')) !== '' ? $p['sluzba_text'] . ' (' . kc((int)$p['hodnota']) . ')' : 'poukaz na částku ' . kc((int)$p['hodnota']); }
 
-/** E-mail: [předmět, text, html]. */
-function dotaz_email(array $p, array $d, string $token): array
+/** E-mail: [předmět, text, html]. $ps = všechny zapomenuté objednávky zákazníka, $d = jeho zaplacený poukaz. */
+function dotaz_email(array $ps, array $d, string $token): array
 {
-    $c = poukaz_cislo_obj($p); $cd = poukaz_cislo_obj($d);
+    $vic = count($ps) > 1; $c = poukaz_cislo_obj($ps[0]); $cd = poukaz_cislo_obj($d);
+    $rad = array_map(fn($p) => 'č. ' . poukaz_cislo_obj($p) . ' ze dne ' . date('j. n. Y', strtotime($p['vytvoreno'])) . ', ' . dotaz_co($p), $ps);
     $od = [
         'Dobrý den,',
         "děkujeme za zaplacený dárkový poukaz z objednávky č. $cd.",
-        "V systému nám ale zůstala ještě jedna vaše objednávka, která není zaplacená: č. $c ze dne " . date('j. n. Y', strtotime($p['vytvoreno'])) . ', ' . dotaz_co($p) . '. Nejspíš vznikla omylem, když jste objednávali znovu.',
-        'Můžeme ji zrušit?',
+        $vic ? 'V systému nám ale zůstaly ještě vaše další objednávky, které nejsou zaplacené:' : "V systému nám ale zůstala ještě jedna vaše objednávka, která není zaplacená: $rad[0]. Nejspíš vznikla omylem, když jste objednávali znovu.",
+        $vic ? 'Nejspíš vznikly omylem, když jste objednávali znovu. Můžeme je zrušit?' : 'Můžeme ji zrušit?',
     ];
     $kon = 'Zaplaceného poukazu se to netýká, ten platí dál beze změny.';
-    $text = implode("\n\n", $od) . "\n\nZrušit objednávku č. $c:\n" . dotaz_url($token, 'zrusit') . "\n\nChci si ji nechat a zaplatit:\n" . dotaz_url($token, 'nechat') . "\n\n$kon\n\nDěkujeme.\nThajské masáže Most\nSNP 2654/26, 434 01 Most\n+420 778 429 329 · salon@thaimost.cz\nwww.thaimost.cz\n";
-    $od[2] = str_replace("č. $c", "<b>č. $c</b>", h($od[2])); foreach ([0, 1, 3] as $i) $od[$i] = h($od[$i]);
+    $b1 = $vic ? 'Zrušit všechny nezaplacené' : "Zrušit objednávku č. $c"; $b2 = $vic ? 'Některou si chci nechat' : 'Chci si ji nechat a zaplatit';
+    $text = $od[0] . "\n\n" . $od[1] . "\n\n" . $od[2] . "\n\n" . ($vic ? '- ' . implode("\n- ", $rad) . "\n\n" : '') . $od[3] . "\n\n$b1:\n" . dotaz_url($token, 'zrusit') . "\n\n$b2:\n" . dotaz_url($token, 'nechat') . "\n\n$kon\n\nDěkujeme.\nThajské masáže Most\nSNP 2654/26, 434 01 Most\n+420 778 429 329 · salon@thaimost.cz\nwww.thaimost.cz\n";
+    $od = array_map('h', $od); if (!$vic) $od[2] = str_replace("č. $c ", "<b>č. $c</b> ", $od[2]);
+    if ($vic) $od[2] .= '<br>' . implode('<br>', array_map(fn($x) => '• ' . h($x), $rad));
     $tl = fn(string $t, string $u, string $bg, string $f) => '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px"><tr><td style="background:' . $bg . ';border:1px solid #b07a3b;border-radius:10px"><a href="' . h($u) . '" style="display:inline-block;padding:13px 26px;color:' . $f . ';font-size:16px;font-weight:bold;text-decoration:none;font-family:Arial,Helvetica,sans-serif">' . h($t) . '</a></td></tr></table>';
     $html = '<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thai Most</title></head><body style="margin:0;padding:0;background:#f3ece2;font-family:Arial,Helvetica,sans-serif">'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3ece2"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#fff;border-radius:14px;overflow:hidden">'
         . '<tr><td align="center" style="background:#3b2a1a;padding:18px 24px"><div style="font-family:Georgia,serif;font-size:26px;color:#e8c98a;letter-spacing:1px">Thai Most</div><div style="font-size:11px;color:#cdb893;letter-spacing:3px;text-transform:uppercase;margin-top:3px">thajské masáže Most</div></td></tr>'
         . '<tr><td style="padding:28px 30px 14px">' . implode('', array_map(fn($x) => '<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#3b2a1a">' . $x . '</p>', $od))
-        . $tl("Zrušit objednávku č. $c", dotaz_url($token, 'zrusit'), '#b07a3b', '#ffffff') . $tl('Chci si ji nechat a zaplatit', dotaz_url($token, 'nechat'), '#ffffff', '#8a5a22')
+        . $tl($b1, dotaz_url($token, 'zrusit'), '#b07a3b', '#ffffff') . $tl($b2, dotaz_url($token, 'nechat'), '#ffffff', '#8a5a22')
         . '<p style="margin:12px 0 16px;font-size:14px;line-height:1.6;color:#7a6a58">' . h($kon) . '</p></td></tr>'
         . '<tr><td align="center" style="padding:16px 30px 24px;font-size:13px;line-height:1.6;color:#7a6a58;border-top:1px solid #eadfce"><b style="color:#3b2a1a">Thajské masáže Most</b><br>SNP 2654/26, 434 01 Most<br>+420 778 429 329 · salon@thaimost.cz · www.thaimost.cz</td></tr></table></td></tr></table></body></html>';
-    return ["Thai Most – potřebujete ještě objednávku č. $c?", $text, $html];
+    return [$vic ? 'Thai Most – potřebujete ještě další nezaplacené objednávky?' : "Thai Most – potřebujete ještě objednávku č. $c?", $text, $html];
 }
 
-/** Pošle dotaz k jednomu poukazu (jen jednou). Vrací chybu nebo null. */
+/** Pošle dotaz k poukazu a rovnou i ke všem dalším zapomenutým objednávkám na stejný e-mail (jeden e-mail, ke každé objednávce jen jednou). Vrací chybu nebo null. */
 function dotaz_posli(int $id, string $kdo): ?string
 {
     dotaz_tabulka(); nedor_tabulka();
     $p = q1('SELECT * FROM poukazy WHERE id=?', [$id]);
     if (!$p || $p['stav'] !== 'objednano') return 'Objednávka už nečeká na platbu.';
+    if (dotaz_poukaz($id)) return 'Dotaz už byl poslaný.';
     if (!($d = dotaz_druhy($p))) return 'Zákazník nemá jiný zaplacený poukaz s platným e-mailem.';
-    $d = q1('SELECT * FROM poukazy WHERE id=?', [$d['id']]); $token = bin2hex(random_bytes(16));
+    $komu = trim($d['objednal_email']); $ps = [$id => $p];
+    foreach (dotaz_kandidati() as [$x, $y]) if (mb_strtolower(trim($y['objednal_email'])) === mb_strtolower($komu)) $ps[$x['id']] ??= $x;
+    $d = q1('SELECT * FROM poukazy WHERE id=?', [$d['id']]); $sk = bin2hex(random_bytes(16)); $jde = [];
     // nejdřív zapsat (UNIQUE poukaz_id), ať dva souběžné běhy nepošlou dotaz dvakrát
-    if (q('INSERT OR IGNORE INTO poukaz_dotazy(poukaz_id,druhy_id,token,email,poslano,poslal) VALUES(?,?,?,?,?,?)', [$id, $d['id'], $token, trim($d['objednal_email']), nyni(), $kdo])->rowCount() < 1) return 'Dotaz už byl poslaný.';
-    [$pr, $t, $html] = dotaz_email($p, $d, $token);
-    $eid = posli_email(trim($d['objednal_email']), $pr, $t, ['nazev' => '__html__', 'mime' => 'text/html', 'obsah' => $html]);
+    foreach ($ps as $x) {
+        $tok = $jde ? bin2hex(random_bytes(16)) : $sk;
+        if (q("INSERT OR IGNORE INTO poukaz_dotazy(poukaz_id,druhy_id,token,skupina,email,poslano,poslal) SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM poukazy WHERE id=? AND stav='objednano')", [$x['id'], $d['id'], $tok, $sk, $komu, nyni(), $kdo, $x['id']])->rowCount() > 0) $jde[] = $x;
+    }
+    if (!$jde) return 'Dotaz už byl poslaný.';
+    [$pr, $t, $html] = dotaz_email($jde, $d, $sk);
+    $eid = posli_email($komu, $pr, $t, ['nazev' => '__html__', 'mime' => 'text/html', 'obsah' => $html]);
     if (qv('SELECT stav FROM emaily WHERE id=?', [$eid]) !== 'odeslano') {
-        q('DELETE FROM poukaz_dotazy WHERE poukaz_id=?', [$id]);
+        q('DELETE FROM poukaz_dotazy WHERE skupina=?', [$sk]);
         q("DELETE FROM emaily WHERE id=? AND stav<>'odeslano'", [$eid]);   // jinak by z fronty později odešel odkaz, který už neplatí
         return 'E-mail se nepodařilo odeslat, zkuste to znovu.';
     }
-    q('UPDATE poukaz_dotazy SET email_id=? WHERE poukaz_id=?', [$eid, $id]);
-    zapis_log('poukaz_dotaz', $p['kod'] . ' dotaz na zrušení → ' . trim($d['objednal_email']), $kdo);
+    q('UPDATE poukaz_dotazy SET email_id=? WHERE skupina=?', [$eid, $sk]);
+    foreach ($jde as $x) zapis_log('poukaz_dotaz', $x['kod'] . ' dotaz na zrušení → ' . $komu, $kdo);
     return null;
 }
 
@@ -92,7 +104,12 @@ function dotaz_posli(int $id, string $kdo): ?string
 function dotaz_tik(): void
 {
     if (posta_n('dotaz.auto', '0') !== '1' || (int)date('G') < 8 || (int)date('G') >= 20) return;
-    foreach (array_slice(dotaz_kandidati(), 0, 5) as [$p]) if ($e = dotaz_posli((int)$p['id'], 'systém')) error_log("dotaz $p[kod]: $e");
+    $n = 0;
+    foreach (dotaz_kandidati() as [$p]) {
+        if (dotaz_poukaz((int)$p['id'])) continue;   // už šel ve společném e-mailu
+        if ($e = dotaz_posli((int)$p['id'], 'systém')) error_log("dotaz $p[kod]: $e");
+        if (++$n >= 5) break;
+    }
 }
 
 /** Veřejná stránka z e-mailu (/api/poukaz-dotaz?t=…): GET jen ukáže objednávku, POST provede volbu. */
@@ -102,33 +119,44 @@ function dotaz_stranka(): void
     $token = (string)($_GET['t'] ?? ''); $a = (string)($_POST['a'] ?? '');
     dotaz_tabulka();
     $q = preg_match('~^[a-f0-9]{32}$~', $token) ? q1('SELECT * FROM poukaz_dotazy WHERE token=?', [$token]) : null;
-    $p = $q ? q1('SELECT * FROM poukazy WHERE id=?', [$q['poukaz_id']]) : null;
-    $tel = '<p>Potřebujete poradit? Zavolejte nám na <a href="tel:+420778429329">778 429 329</a>.</p>';
-    if (!$p) { http_response_code(404); $h = '<h1>Odkaz neplatí</h1><p>Tenhle odkaz jsme nenašli.</p>' . $tel; }
+    $nacti = fn() => $q ? q("SELECT d.id AS did, d.odpoved, d.email AS demail, p.* FROM poukaz_dotazy d JOIN poukazy p ON p.id=d.poukaz_id WHERE d.skupina=? ORDER BY p.vytvoreno", [$q['skupina'] ?: $q['token']])->fetchAll(PDO::FETCH_ASSOC) : [];
+    $ps = $nacti(); $jen = (int)($_POST['id'] ?? 0);
+    $tel = '<p class="m">Potřebujete poradit? Zavolejte nám na <a href="tel:+420778429329">778 429 329</a>.</p>';
+    if (!$ps) { http_response_code(404); $h = '<h1>Odkaz neplatí</h1><p>Tenhle odkaz jsme nenašli.</p>' . $tel; }
     else {
-        $c = h(poukaz_cislo_obj($p));
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && $a === 'zrusit' && $p['stav'] === 'objednano') {
-            if (q("UPDATE poukazy SET stav='zruseno', poznamka=TRIM(COALESCE(poznamka,'') || ' ' || ?) WHERE id=? AND stav='objednano'", ['Zrušil zákazník přes odkaz v e-mailu ' . date('j. n. Y H:i') . '.', $p['id']])->rowCount()) {
-                q("UPDATE poukaz_dotazy SET odpoved='zrusit', odpoved_cas=? WHERE id=?", [nyni(), $q['id']]);
-                zapis_log('poukaz_stav', $p['kod'] . ' zruseno', 'zákazník (e-mail)');
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            foreach ($ps as $p) {
+                if ($p['stav'] !== 'objednano' || ($jen && $jen !== (int)$p['id'])) continue;
+                if ($a === 'zrusit') {
+                    if (!$jen && $p['odpoved'] === 'nechat') continue;   // „zrušit všechny“ nesahá na tu, kterou si zákazník nechal
+                    if (!q("UPDATE poukazy SET stav='zruseno', poznamka=TRIM(COALESCE(poznamka,'') || ' ' || ?) WHERE id=? AND stav='objednano'", ['Zrušil zákazník přes odkaz v e-mailu ' . date('j. n. Y H:i') . '.', $p['id']])->rowCount()) continue;
+                    q("UPDATE poukaz_dotazy SET odpoved='zrusit', odpoved_cas=? WHERE id=?", [nyni(), $p['did']]);
+                    zapis_log('poukaz_stav', $p['kod'] . ' zruseno', 'zákazník (e-mail)');
+                } elseif ($a === 'nechat' && $jen && $p['odpoved'] === '') {
+                    if (!q("UPDATE poukaz_dotazy SET odpoved='nechat', odpoved_cas=? WHERE id=? AND odpoved=''", [nyni(), $p['did']])->rowCount()) continue;
+                    q('UPDATE poukazy SET objednal_email=? WHERE id=?', [$p['demail'], $p['id']]);   // poukaz pak přijde na adresu, která funguje
+                    zapis_log('poukaz_upraven', "$p[kod] zákazník si objednávku nechává, e-mail → $p[demail]", 'zákazník (e-mail)');
+                    poukaz_email_objednavka((int)$p['id']);
+                }
             }
-            $p = q1('SELECT * FROM poukazy WHERE id=?', [$p['id']]);
-        } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $a === 'nechat' && $p['stav'] === 'objednano' && $q['odpoved'] === '') {
-            q("UPDATE poukaz_dotazy SET odpoved='nechat', odpoved_cas=? WHERE id=?", [nyni(), $q['id']]); $q['odpoved'] = 'nechat';
-            q('UPDATE poukazy SET objednal_email=? WHERE id=?', [$q['email'], $p['id']]);   // poukaz pak přijde na adresu, která funguje
-            zapis_log('poukaz_upraven', "$p[kod] zákazník si objednávku nechává, e-mail → $q[email]", 'zákazník (e-mail)');
-            poukaz_email_objednavka((int)$p['id']);
+            $ps = $nacti();
         }
-        if ($p['stav'] === 'zruseno') $h = "<h1>Objednávka č. $c je zrušená</h1><p>Děkujeme. Nic neplaťte. Zaplaceného poukazu se to netýká, ten platí dál.</p>";
-        elseif ($p['stav'] !== 'objednano') $h = "<h1>Objednávka č. $c je už zaplacená</h1><p>Zrušit ji tady proto nejde.</p>" . $tel;
-        else {
-            $ucet = salon_ucet(); $tlz = '<form method="post"><input type="hidden" name="a" value="zrusit"><button class="p">Zrušit objednávku č. ' . $c . '</button></form>';
-            if ($q['odpoved'] === 'nechat') $h = "<h1>Objednávka č. $c zůstává</h1><p>Údaje k platbě jsme vám poslali na " . h($q['email']) . '.</p>' . ($ucet !== '' ? '<p>Účet: <b>' . h($ucet) . '</b><br>Částka: <b>' . h(kc((int)$p['hodnota'])) . "</b><br>Variabilní symbol: <b>$c</b></p>" : '') . '<p>Rozmysleli jste si to?</p>' . str_replace('class="p"', 'class="s"', $tlz);
-            else $h = "<h1>Objednávka č. $c</h1><p>" . h(dotaz_co($p)) . '<br>objednáno ' . date('j. n. Y', strtotime($p['vytvoreno'])) . ', nezaplaceno</p>' . $tlz
-                . '<form method="post"><input type="hidden" name="a" value="nechat"><button class="s">Chci si ji nechat a zaplatit</button></form><p class="m">Zaplaceného poukazu se to netýká, ten platí dál.</p>';
+        $ucet = salon_ucet(); $ceka = array_filter($ps, fn($p) => $p['stav'] === 'objednano' && $p['odpoved'] !== 'nechat');
+        $tl = fn(string $a, int $id, string $t, string $c) => '<form method="post"><input type="hidden" name="a" value="' . $a . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $c . '">' . $t . '</button></form>';
+        $h = $ceka ? '<h1>' . (count($ps) > 1 ? 'Nezaplacené objednávky' : 'Nezaplacená objednávka') . '</h1>' : '<h1>Hotovo, děkujeme</h1>';
+        if (count($ceka) > 1) $h .= $tl('zrusit', 0, 'Zrušit všechny (' . count($ceka) . ')', 'p') . '<p class="m">Nebo vyberte jednotlivě:</p>';
+        foreach ($ps as $p) {
+            $c = h(poukaz_cislo_obj($p)); $id = (int)$p['id'];
+            $h .= '<section><b>Objednávka č. ' . $c . '</b><br>' . h(dotaz_co($p)) . '<br>objednáno ' . date('j. n. Y', strtotime($p['vytvoreno']));
+            if ($p['stav'] === 'zruseno') $h .= '<p class="ok">✓ Zrušená, nic neplaťte.</p>';
+            elseif ($p['stav'] !== 'objednano') $h .= '<p class="ok">✓ Už zaplacená, zrušit ji tady nejde.</p>';
+            elseif ($p['odpoved'] === 'nechat') $h .= '<p class="ok">✓ Zůstává. Údaje k platbě jsme vám poslali na ' . h($p['demail']) . '.</p>' . ($ucet !== '' ? '<p>Účet: <b>' . h($ucet) . '</b><br>Částka: <b>' . h(kc((int)$p['hodnota'])) . "</b><br>Variabilní symbol: <b>$c</b></p>" : '') . $tl('zrusit', $id, 'Přece jen zrušit', 's');
+            else $h .= $tl('zrusit', $id, 'Zrušit objednávku', count($ceka) > 1 ? 's' : 'p') . $tl('nechat', $id, 'Chci si ji nechat a zaplatit', 's');
+            $h .= '</section>';
         }
+        $h .= '<p class="m">Zaplaceného poukazu se to netýká, ten platí dál.</p>' . $tel;
     }
-    echo '<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Thai Most – objednávka poukazu</title><style>body{margin:0;background:#f3ece2;font:17px/1.6 Arial,Helvetica,sans-serif;color:#3b2a1a}main{max-width:480px;margin:32px auto;background:#fff;border-radius:14px;overflow:hidden}header{background:#3b2a1a;color:#e8c98a;text-align:center;font:26px Georgia,serif;padding:18px}div{padding:22px 26px}h1{font-size:22px;line-height:1.3;margin:0 0 12px}button{width:100%;min-height:52px;font:bold 17px Arial;border-radius:10px;border:1px solid #b07a3b;margin:6px 0;cursor:pointer}.p{background:#9a6a2f;color:#fff}.s{background:#fff;color:#8a5a22}.m{font-size:14px;color:#6b5c4b}a{color:#8a5a22}</style></head><body><main><header>Thai Most</header><div>' . $h . '</div></main></body></html>';
+    echo '<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Thai Most – objednávka poukazu</title><style>body{margin:0;background:#f3ece2;font:17px/1.6 Arial,Helvetica,sans-serif;color:#3b2a1a}main{max-width:480px;margin:32px auto;background:#fff;border-radius:14px;overflow:hidden}header{background:#3b2a1a;color:#e8c98a;text-align:center;font:26px Georgia,serif;padding:18px}div{padding:22px 26px}h1{font-size:22px;line-height:1.3;margin:0 0 12px}button{width:100%;min-height:52px;font:bold 17px Arial;border-radius:10px;border:1px solid #b07a3b;margin:6px 0;cursor:pointer}.p{background:#9a6a2f;color:#fff}.s{background:#fff;color:#8a5a22}section{border-top:1px solid #eadfce;padding:14px 0}.ok{color:#1f6b45;font-weight:bold;margin:8px 0}.m{font-size:14px;color:#6b5c4b}a{color:#8a5a22}</style></head><body><main><header>Thai Most</header><div>' . $h . '</div></main></body></html>';
     exit;
 }
 
