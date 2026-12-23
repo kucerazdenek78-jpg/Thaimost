@@ -11,9 +11,11 @@ function hlavicka(string $titul, string $aktivni = ''): void
     $GLOBALS['__stranka_aktivni'] = $aktivni;
     $u = uzivatel();
     $zadosti = $u ? (int)qv("SELECT COUNT(*) FROM rezervace WHERE stav='zadost'") : 0;
-    $poukazyCekaji = $u ? (int)qv("SELECT COUNT(*) FROM poukazy WHERE stav='objednano'") : 0;
+    // jen automatické poukazy: platba převodem + poukaz e-mailem k vytištění. Placení a vyzvednutí v salonu se nepočítá (recepce je v systému neoznačuje).
+    $autoPoukaz = "stav='objednano' AND platba LIKE '%převod%' AND prevzeti LIKE '%e-mail%'";
+    $poukazyCekaji = $u ? (int)qv("SELECT COUNT(*) FROM poukazy WHERE $autoPoukaz") : 0;
     // „Přišlo" = žádosti o termín z webu + objednávky poukazů z webu (vlastní položka menu před Masérnami)
-    $webPoukazyCekaji = $u ? (int)qv("SELECT COUNT(*) FROM poukazy WHERE zdroj='web' AND stav IN ('objednano','zaplaceno')") : 0;
+    $webPoukazyCekaji = $u ? (int)qv("SELECT COUNT(*) FROM poukazy WHERE zdroj='web' AND $autoPoukaz") : 0;
     $prislo = $zadosti + $webPoukazyCekaji;
     // Zjednodušené menu pro recepci: Masérny / Kalendář / Zákazníci (+ Správa jen pro vedoucí a admina).
     // Poukazy a Karty jsou podmenu Zákazníků; Volné termíny se otevírají z Kalendáře; Tým, Směny, Uživatelé, Volna a Nastavení jsou ve Správě.
