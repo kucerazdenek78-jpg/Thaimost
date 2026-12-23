@@ -93,7 +93,7 @@ function nedor_nacti(bool $znovu = false): array
         imap_odhlas($spoj);
         $r = ['ok' => true, 'nove' => $nove, 'vracenych' => $videno, 'prosel' => count($uids), 'chyba' => ''];
     } catch (Throwable $e) { $r = ['ok' => false, 'nove' => $nove, 'chyba' => mb_substr($e->getMessage(), 0, 200)]; }
-    try { $r['opraveno'] = nedor_oprav(); } catch (Throwable $e) { error_log('nedoručené – oprava: ' . $e->getMessage()); }
+    try { $r['opraveno'] = nedor_oprav(); nedor_overene(); } catch (Throwable $e) { error_log('nedoručené – oprava: ' . $e->getMessage()); }
     posta_uloz('nedor.stav', json_encode($r + ['cas' => nyni()], JSON_UNESCAPED_UNICODE));
     return $r;
 }
@@ -101,17 +101,31 @@ function nedor_nacti(bool $znovu = false): array
 /** Telefon pro párování: posledních 9 číslic, nebo ''. */
 function nedor_tel($t): string { $c = preg_replace('~\D~', '', (string)$t); return strlen($c) >= 9 ? substr($c, -9) : ''; }
 
-/** E-mail na kartě zákazníka podle posledního zadání (páruje se telefonem). Adresa, která se už jednou vrátila, dobrou nepřepíše. */
-function zakaznik_email_posledni(string $tel, string $email): void
+/** E-mail na kartě zákazníka podle posledního zadání (páruje se telefonem). Adresa, která se už jednou vrátila, dobrou nepřepíše.
+ *  Fungující adresu na kartě přepíše jen ověřená ($overeno = e-mail na ni odešel a nevrátil se, viz nedor_overene). */
+function zakaznik_email_posledni(string $tel, string $email, bool $overeno = false): void
 {
     try {
         $email = trim($email); nedor_tabulka();
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || qv('SELECT 1 FROM nedorucene WHERE adresa=? LIMIT 1', [mb_strtolower($email)])) return;
         $z = q1('SELECT id, email FROM zakaznici WHERE telefon=?', [$tel]);
         if (!$z || mb_strtolower(trim((string)$z['email'])) === mb_strtolower($email)) return;
+        if (!$overeno && trim((string)$z['email']) !== '' && !qv('SELECT 1 FROM nedorucene WHERE adresa=? LIMIT 1', [mb_strtolower(trim($z['email']))])) return;
         q('UPDATE zakaznici SET email=? WHERE id=?', [$email, $z['id']]);
-        if (trim((string)$z['email']) !== '') zapis_log('zakaznik_email_zmena', '#' . $z['id'] . ' ' . $z['email'] . ' → ' . $email . ' (podle posledního zadání)', 'systém');
+        if (trim((string)$z['email']) !== '') zapis_log('zakaznik_email_zmena', '#' . $z['id'] . ' ' . $z['email'] . ' → ' . $email . ' (poslední zadaný, který funguje)', 'systém');
     } catch (Throwable $e) { error_log('e-mail podle posledního zadání: ' . $e->getMessage()); }
+}
+
+/** Karty zákazníků: e-mail z nejnovější objednávky poukazu za posledních 7 dní, jakmile je ověřený (něco na něj odešlo před víc než hodinou a nevrátilo se). */
+function nedor_overene(): void
+{
+    $posl = [];
+    foreach (q("SELECT objednal_tel, objednal_email FROM poukazy WHERE vytvoreno>=? AND zdroj<>'vzor' AND TRIM(COALESCE(objednal_email,''))<>'' ORDER BY vytvoreno", [date('Y-m-d H:i:s', strtotime('-7 days'))])->fetchAll(PDO::FETCH_ASSOC) as $p) {
+        $m = trim($p['objednal_email']);
+        if (($t = telefon_norm((string)$p['objednal_tel'])) !== '' && qv("SELECT 1 FROM emaily WHERE LOWER(komu)=? AND stav='odeslano' AND odeslano<=? LIMIT 1", [mb_strtolower($m), date('Y-m-d H:i:s', time() - 3600)])
+            && !qv('SELECT 1 FROM nedorucene WHERE adresa=? LIMIT 1', [mb_strtolower($m)])) $posl[$t] = $m;
+    }
+    foreach ($posl as $t => $m) zakaznik_email_posledni((string)$t, $m, true);
 }
 
 /** Oprava nefunkční adresy podle posledního zadání: když má stejný TELEFON i jinou objednávku s e-mailem, který se nevrátil (bere se nejnovější),

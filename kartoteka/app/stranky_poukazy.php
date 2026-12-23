@@ -199,7 +199,7 @@ function stranka_poukaz_novy(array $u): void
       let poradi = 0, casovac, telCas;
       const tlac = (txt, pod, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;min-height:48px';
         b.textContent = txt; if (pod) { const m = document.createElement('span'); m.className = 'muted small'; m.textContent = ' ' + pod; b.append(m); } b.onclick = fn; nab.append(b); };
-      const stav = z => { zi.textContent = ''; if (z) { const a = document.createElement('a'); a.href = z.url; a.target = '_blank'; a.textContent = z.nazev; zi.append('✅ Je v kartotéce: ', a); if (z.email && f.objednal_email.value.trim() && z.email.toLowerCase() !== f.objednal_email.value.trim().toLowerCase()) zi.append(' (na kartě má e-mail ' + z.email + ', po uložení se změní na tenhle)'); } };
+      const stav = z => { zi.textContent = ''; if (z) { const a = document.createElement('a'); a.href = z.url; a.target = '_blank'; a.textContent = z.nazev; zi.append('✅ Je v kartotéce: ', a); if (z.email && f.objednal_email.value.trim() && z.email.toLowerCase() !== f.objednal_email.value.trim().toLowerCase()) zi.append(' (na kartě má e-mail ' + z.email + ', změní se, až se ověří, že tenhle funguje)'); } };
       const over = async () => { const t = cis(f.objednal_tel.value), my = ++poradi;
         if (!t) { zi.textContent = f.objednal_jmeno.value.trim() || f.objednal_email.value.trim() ? 'ℹ️ Bez telefonu se karta v kartotéce nezaloží, jméno a e-mail zůstanou jen u poukazu.' : ''; return; }
         if (t.length < 9) { zi.textContent = ''; return; }
