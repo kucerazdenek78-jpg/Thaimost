@@ -432,6 +432,7 @@ function poukaz_platba_stav(array $p): ?array
     $hot = q1("SELECT 1 AS x FROM log WHERE akce IN ('poukaz_vydan_recepce','poukaz_vydan_prodejna') AND substr(detail,1,?)=? AND detail LIKE '%(zaplaceno hotově)%' LIMIT 1", [mb_strlen($p['kod']) + 1, $p['kod'] . ' ']);
     $z = mb_strtolower(trim((string)$p['platba']));
     if ($hot || str_starts_with($z, 'hotov')) return ['✅ Zaplaceno hotově', ...$zel];
+    if (str_contains((string)$p['poznamka'], 'ověřeno na výpisu z banky')) return ['✅ Zaplaceno převodem, ověřeno na výpisu z banky', ...$zel];
     if (str_contains($z, 'prevod') || str_contains($z, 'převod')) return ['✅ Zaplaceno převodem – označeno ručně, platba z účtu není spárovaná', ...$zel];
     return ['✅ Zaplaceno' . ($z === 'karta' ? ' kartou' : ''), ...$zel];
 }
@@ -442,6 +443,8 @@ function poukaz_zaplaceno_kdy(array $p): ?string
     if (($p['platba'] ?? '') === 'darek' || $p['stav'] === 'objednano') return null;
     $k = (string)$p['kod']; $n = mb_strlen($k) + 1;
     if ($d = qv("SELECT MIN(prijato) FROM platby WHERE poukaz_id=? AND stav='sparovano'", [$p['id']])) return $d;
+    // označené podle výpisu z banky: datum platby je v poznámce
+    if (preg_match('~Zaplaceno převodem (\d{1,2})\. ?(\d{1,2})\. ?(\d{4})~u', (string)$p['poznamka'], $m)) return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
     // ručně označené: první zápis, kterým se poukaz stal zaplaceným nebo vydaným
     return qv("SELECT MIN(cas) FROM log WHERE substr(detail,1,?)=? AND ((akce IN ('poukaz_novy','poukaz_stav') AND substr(detail,?) IN ('zaplaceno','vydano')) OR akce IN ('poukaz_vydan_recepce','poukaz_vydan_prodejna'))",
         [$n, $k . ' ', $n + 1]) ?: null;
