@@ -58,6 +58,8 @@ function api_route(string $cesta): void
 
     // odhlášení z rozesílek (odkaz v patičce hromadných e-mailů) – veřejná stránka, ověřuje podpis adresy
     if ($cesta === '/api/odhlasit' && ($m === 'GET' || $m === 'POST')) { require_once __DIR__ . '/rozesilky.php'; roz_odhlasit_stranka(); }
+    // dotaz na zapomenutou objednávku poukazu (tlačítka Zrušit / Nechat v e-mailu) – veřejná stránka, ověřuje náhodný klíč
+    if ($cesta === '/api/poukaz-dotaz' && ($m === 'GET' || $m === 'POST')) dotaz_stranka();
 
     if ($cesta === '/api/sluzby' && $m === 'GET') {
         $rows = q("SELECT v.id, v.popis, v.minuty, v.cena, s.nazev, s.kat, s.preklady FROM varianty v JOIN sluzby s ON s.id=v.sluzba_id
@@ -107,6 +109,7 @@ function api_zajem(): void
     $atmTxt = $atm !== '' ? ATMOSFERY[$atm]['nazev'] : '';
 
     $zid = zakaznik_najdi_nebo_zaloz($tel, $jmeno, $prijmeni, $email, 'web');
+    zakaznik_email_posledni($tel, (string)$email);
     q("UPDATE zakaznici SET gdpr_souhlas=COALESCE(gdpr_souhlas, ?) WHERE id=?", [nyni(), $zid]);
     // kód(y) dárkového poukazu, který chce zákazník uplatnit (nepovinné, může uvést i dva) – recepce to vidí předem
     if (isset($d['poznamka']) && is_string($d['poznamka'])) $d['poznamka'] = trim(mb_substr(preg_replace('~\s+~u', ' ', $d['poznamka']), 0, 150));
@@ -248,6 +251,7 @@ function api_poukaz(): void
     $pid = (int)db()->lastInsertId();
     try { if (($k = api_kampan($d)) !== '') q('UPDATE poukazy SET kampan=? WHERE id=?', [$k, $pid]); } catch (Throwable $e) {}   // odkud přišel (reklama…) – nikdy neshodí objednávku
     poukazy_kupujici_do_zakazniku($pid);   // objednatel hned mezi zákazníky → Google kontakty (při hovoru je vidět jméno)
+    zakaznik_email_posledni((string)$tel, (string)$email);
     $cislo = poukaz_vs_recepce($pid);   // číslo poukazu = variabilní symbol platby
     $motiv = poukaz_motiv_dostupny((string)($d['motiv'] ?? '')) ? (string)$d['motiv'] : poukaz_motiv_vychozi();
     q('UPDATE poukazy SET motiv=? WHERE id=?', [$motiv, $pid]);

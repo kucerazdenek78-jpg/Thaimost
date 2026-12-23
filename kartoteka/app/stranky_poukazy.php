@@ -5,6 +5,7 @@ require_once __DIR__ . '/poukaz_historie.php';   // kdo poukaz vystavil, vydal, 
 function stranka_poukazy(array $u): void
 {
     if (is_file(__DIR__ . '/odstoupeni.php')) { require_once __DIR__ . '/odstoupeni.php'; ods_akce(); }
+    dotaz_akce($u);
     $f = $_GET['f'] ?? 'aktivni';
     $kde = ['aktivni' => "stav IN ('objednano','zaplaceno','vydano')", 'objednano' => "stav='objednano'", 'vse' => '1=1',
             'uplatnene' => "stav IN ('uplatneno','propadle')", 'zrusene' => "stav='zruseno'",
@@ -38,6 +39,7 @@ function stranka_poukazy(array $u): void
     <?php if ($nPlateb = platby_ke_sparovani()): ?><p class="flash warn">💳 <?= $nPlateb ?> platb<?= $nPlateb === 1 ? 'a čeká' : ($nPlateb < 5 ? 'y čekají' : ' čeká') ?> na spárování s poukazem – <a href="/?r=nastaveni&amp;sekce=platby">otevřít Platby</a></p><?php endif ?>
     <p class="muted small"><?php foreach (['aktivni' => 'aktivní', 'objednano' => 'čekají na platbu', 'uplatnene' => '📦 archiv: uplatněné / propadlé', 'zrusene' => '🚫 archiv: zrušené', 'bezcisla' => '🏠 k doplnění čísla', 'vse' => 'vše'] as $k => $t): ?>
       <a href="/?r=poukazy&f=<?= $k ?>"<?= $f === $k ? ' class="on"' : '' ?>><?= $t ?></a> · <?php endforeach ?><?php if (je_admin()): ?> <a href="/?r=poukaz_pdf&zaloha=1" title="Všechny platné poukazy v jednom PDF (seznam + každý poukaz na stránce). Totéž chodí každé ráno e-mailem na adresu salonu.">⬇️ záloha všech platných (PDF)</a><?php endif ?></p>
+    <?php if ($f === 'objednano' && $hl === '') echo dotaz_prehled($u); ?>
     <?php if ($f === 'bezcisla'): ?><p class="muted small">Poukazy k vyzvednutí na prodejně (<?= count($rows) ?>) – z recepce i z webu – které ještě nemají vyplněné 4místné číslo předtištěného poukazu (🏠). Klikni na poukaz a číslo doplň, nebo vytiskni seznam a doplň ručně do sloupce vpravo.</p><?php endif ?>
     <table class="tbl">
       <tr><th>Kód</th><th>Stav</th><th>Platba</th><th>Hodnota</th><th>Zůstatek</th><th>Pro</th><th>Objednal</th><th>Platnost</th><th>Vytvořeno</th><?php if ($f === 'bezcisla'): ?><th>Doplnit číslo</th><?php endif ?></tr>
@@ -99,6 +101,7 @@ function stranka_poukaz_novy(array $u): void
         if ($tel !== '') {
             $jm = trim($p['objednal_jmeno'] ?? ''); $parts = preg_split('~\s+~', $jm, 2);
             q('UPDATE poukazy SET zakaznik_id=? WHERE id=?', [zakaznik_najdi_nebo_zaloz($tel, $parts[0] ?? '', $parts[1] ?? '', trim($p['objednal_email'] ?? '')), $id]);
+            zakaznik_email_posledni($tel, (string)($p['objednal_email'] ?? ''));
         }
         zapis_log('poukaz_novy', $kod . ($stav === 'vydano' ? ' vydano' : ''), eet_prijal());
         $razZ = poukaz_razitko($id);   // zaplacený poukaz = razítko kupujícímu
@@ -196,7 +199,7 @@ function stranka_poukaz_novy(array $u): void
       let poradi = 0, casovac, telCas;
       const tlac = (txt, pod, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;min-height:48px';
         b.textContent = txt; if (pod) { const m = document.createElement('span'); m.className = 'muted small'; m.textContent = ' ' + pod; b.append(m); } b.onclick = fn; nab.append(b); };
-      const stav = z => { zi.textContent = ''; if (z) { const a = document.createElement('a'); a.href = z.url; a.target = '_blank'; a.textContent = z.nazev; zi.append('✅ Je v kartotéce: ', a); if (z.email && f.objednal_email.value.trim() && z.email.toLowerCase() !== f.objednal_email.value.trim().toLowerCase()) zi.append(' (na kartě má e-mail ' + z.email + ', ten zůstane)'); } };
+      const stav = z => { zi.textContent = ''; if (z) { const a = document.createElement('a'); a.href = z.url; a.target = '_blank'; a.textContent = z.nazev; zi.append('✅ Je v kartotéce: ', a); if (z.email && f.objednal_email.value.trim() && z.email.toLowerCase() !== f.objednal_email.value.trim().toLowerCase()) zi.append(' (na kartě má e-mail ' + z.email + ', po uložení se změní na tenhle)'); } };
       const over = async () => { const t = cis(f.objednal_tel.value), my = ++poradi;
         if (!t) { zi.textContent = f.objednal_jmeno.value.trim() || f.objednal_email.value.trim() ? 'ℹ️ Bez telefonu se karta v kartotéce nezaloží, jméno a e-mail zůstanou jen u poukazu.' : ''; return; }
         if (t.length < 9) { zi.textContent = ''; return; }
@@ -302,6 +305,7 @@ function stranka_poukaz(array $u): void
     <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?><?= trim((string)($p['kampan'] ?? '')) !== '' ? ' · přišel z: ' . h($p['kampan']) : '' ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
     <?php $plS = poukaz_platba_stav($p); if ($plS) echo '<p style="margin:-6px 0 14px;font-weight:600;color:' . $plS[1] . '">' . h($plS[0]) . '</p>'; ?>
     <?= nedor_poukaz_html($p) ?>
+    <?php if (!nedor_poukaz($id) && $p['stav'] === 'objednano' && ($dz = nedor_dalsi_html($p) ?: dotaz_html($p)) !== ''): ?><section class="card"><?= $dz ?></section><?php endif ?>
     <div class="cols">
       <div>
         <section class="card">

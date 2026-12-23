@@ -2,6 +2,8 @@
 // Nedoručené e-maily: ze schránky pro zákazníky (Správa → Pošta) se čtou jen vrácené zprávy („Mailer Daemon“, „Nedoručitelná zpráva“),
 // přiřadí se k odeslanému e-mailu a u poukazu / zákazníka se ukáže ⚠️ E-mail nedoručen. Ze schránky se jen čte (EXAMINE, BODY.PEEK), nic se nemaže ani neoznačuje.
 
+require_once __DIR__ . '/poukaz_dotaz.php';   // dotaz zákazníkovi na zapomenutou objednávku
+
 function nedor_tabulka(): void
 {
     static $ok = false; if ($ok) return; $ok = true;
@@ -91,8 +93,45 @@ function nedor_nacti(bool $znovu = false): array
         imap_odhlas($spoj);
         $r = ['ok' => true, 'nove' => $nove, 'vracenych' => $videno, 'prosel' => count($uids), 'chyba' => ''];
     } catch (Throwable $e) { $r = ['ok' => false, 'nove' => $nove, 'chyba' => mb_substr($e->getMessage(), 0, 200)]; }
+    try { $r['opraveno'] = nedor_oprav(); } catch (Throwable $e) { error_log('nedoručené – oprava: ' . $e->getMessage()); }
     posta_uloz('nedor.stav', json_encode($r + ['cas' => nyni()], JSON_UNESCAPED_UNICODE));
     return $r;
+}
+
+/** Telefon pro párování: posledních 9 číslic, nebo ''. */
+function nedor_tel($t): string { $c = preg_replace('~\D~', '', (string)$t); return strlen($c) >= 9 ? substr($c, -9) : ''; }
+
+/** E-mail na kartě zákazníka podle posledního zadání (páruje se telefonem). Adresa, která se už jednou vrátila, dobrou nepřepíše. */
+function zakaznik_email_posledni(string $tel, string $email): void
+{
+    try {
+        $email = trim($email); nedor_tabulka();
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || qv('SELECT 1 FROM nedorucene WHERE adresa=? LIMIT 1', [mb_strtolower($email)])) return;
+        $z = q1('SELECT id, email FROM zakaznici WHERE telefon=?', [$tel]);
+        if (!$z || mb_strtolower(trim((string)$z['email'])) === mb_strtolower($email)) return;
+        q('UPDATE zakaznici SET email=? WHERE id=?', [$email, $z['id']]);
+        if (trim((string)$z['email']) !== '') zapis_log('zakaznik_email_zmena', '#' . $z['id'] . ' ' . $z['email'] . ' → ' . $email . ' (podle posledního zadání)', 'systém');
+    } catch (Throwable $e) { error_log('e-mail podle posledního zadání: ' . $e->getMessage()); }
+}
+
+/** Oprava nefunkční adresy podle posledního zadání: když má stejný TELEFON i jinou objednávku s e-mailem, který se nevrátil (bere se nejnovější),
+ *  přepíše se u starší objednávky i na kartě zákazníka. Plná schránka není špatná adresa, ta se nemění. Vrací počet oprav. */
+function nedor_oprav(): int
+{
+    $n = 0;
+    foreach (q("SELECT DISTINCT adresa FROM nedorucene WHERE duvod NOT LIKE '%plnou schránku%'")->fetchAll(PDO::FETCH_COLUMN) as $adr)
+        foreach (q('SELECT id, kod, objednal_tel, vytvoreno FROM poukazy WHERE LOWER(objednal_email)=?', [$adr])->fetchAll(PDO::FETCH_ASSOC) as $p) {
+            if (($t = nedor_tel($p['objednal_tel'])) === '') continue;
+            foreach (q("SELECT objednal_tel, objednal_email FROM poukazy WHERE id<>? AND TRIM(COALESCE(objednal_email,''))<>'' ORDER BY vytvoreno DESC", [$p['id']])->fetchAll(PDO::FETCH_ASSOC) as $x) {
+                $m = trim($x['objednal_email']);
+                if (nedor_tel($x['objednal_tel']) !== $t || !filter_var($m, FILTER_VALIDATE_EMAIL) || qv('SELECT 1 FROM nedorucene WHERE adresa=? LIMIT 1', [mb_strtolower($m)])) continue;
+                q('UPDATE poukazy SET objednal_email=? WHERE id=?', [$m, $p['id']]);
+                foreach (q('SELECT id, telefon FROM zakaznici WHERE LOWER(email)=?', [$adr])->fetchAll(PDO::FETCH_ASSOC) as $z) if (nedor_tel($z['telefon']) === $t) q('UPDATE zakaznici SET email=? WHERE id=?', [$m, $z['id']]);
+                zapis_log('poukaz_upraven', "$p[kod] e-mail $adr → $m (podle poslední objednávky se stejným telefonem)", 'systém'); $n++;
+                break;
+            }
+        }
+    return $n;
 }
 
 /** Na pozadí nejvýš jednou za 15 minut (spouští ho otevřená kartotéka a tablety, stejně jako platby). */
@@ -107,12 +146,14 @@ function nedor_tik(): void
         @flush();
         if (session_status() === PHP_SESSION_ACTIVE) @session_write_close();
         try { nedor_nacti(); } catch (Throwable $e) { error_log('nedoručené: ' . $e->getMessage()); }
+        try { dotaz_tik(); } catch (Throwable $e) { error_log('dotaz: ' . $e->getMessage()); }
     });
 }
 
 /** Ruční spuštění a výpis pro kontrolu: data/nedorucene.req → data/nedorucene.json. */
 function nedor_spust(): void
 {
+    try { dotaz_spust(); } catch (Throwable $e) { error_log('dotaz: ' . $e->getMessage()); }
     $dir = dirname(cfg()['db_path']);
     if (!is_file("$dir/nedorucene.req")) return;
     @unlink("$dir/nedorucene.req");
@@ -151,6 +192,8 @@ function nedor_otevrene(): array
         foreach (q('SELECT * FROM nedorucene WHERE vyreseno IS NULL ORDER BY prijato DESC')->fetchAll(PDO::FETCH_ASSOC) as $n) {
             foreach ($pk = nedor_poukazy($n) as $p) {
                 if (isset($pouk[$p['id']]) || in_array($p['stav'], ['zruseno', 'uplatneno', 'propadle'], true)) continue;
+                // nezaplacená objednávka s už opraveným e-mailem: není co hlásit
+                if ($p['stav'] === 'objednano' && trim((string)$p['objednal_email']) !== '' && mb_strtolower(trim($p['objednal_email'])) !== $n['adresa']) continue;
                 $jinam = qv("SELECT 1 FROM emaily e WHERE (e.predmet LIKE ? OR (?<>'' AND e.predmet LIKE ?)) AND LOWER(e.komu)<>? AND e.ucet='zakaznici' AND e.stav='odeslano' AND e.id>?
                     AND NOT EXISTS (SELECT 1 FROM nedorucene x WHERE x.email_id=e.id) LIMIT 1", ['%' . $p['kod'] . '%', (string)$p['vs'], '%poukazu č. ' . $p['vs'], $n['adresa'], (int)$n['email_id']]);
                 // objednávka se vrátila, ale novější e-mail k poukazu na stejnou adresu už prošel (třeba po uvolnění plné schránky)
@@ -223,7 +266,7 @@ function nedor_dalsi_html(array $p): string
         $z = $x['stav'] !== 'objednano'; $zapl = $zapl || $z;
         $o .= '<br><a href="/?r=poukaz&amp;id=' . (int)$x['id'] . '">' . h($x['kod']) . '</a> · ' . h(kc((int)$x['hodnota'])) . ' · ' . h(nedor_stari($x['vytvoreno'])) . ' · <b>' . ($z ? '✅ zaplaceno' : '⏳ nezaplaceno') . '</b>';
     }
-    return $o . ($p['stav'] === 'objednano' && $zapl ? '<br><span class="small">Nejspíš objednal znovu a zaplatil. Ověřte to a tenhle nezaplacený pak zrušte.</span>' : '') . '</div>';
+    return $o . ($p['stav'] === 'objednano' && $zapl ? '<br><span class="small">Nejspíš objednal znovu a zaplatil. Ověřte to a tenhle nezaplacený pak zrušte.</span>' : '') . dotaz_html($p) . '</div>';
 }
 
 /** Upozornění nahoře v Poukazech a v Přišlo z webu: jen poukazy, zaplacené první. Ostatní vrácená pošta je na kartě zákazníka. */
