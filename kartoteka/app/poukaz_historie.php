@@ -7,7 +7,7 @@ function ph_kdo(string $kdo, string $cas, string $akce = ''): string
     if ($kdo !== '' && !in_array($kdo, ['web', 'neurčeno'], true)) return $kdo;
     if ($akce !== 'poukaz_vydan_prodejna') return $kdo === 'neurčeno' ? 'neurčeno' : 'systém';
     $sm = function_exists('rh_na_smene') ? rh_na_smene($cas) : '';
-    return 'čtečka Prodejna' . ($sm !== '' ? ' (na směně ' . $sm . ')' : ' (jméno se tehdy nezapisovalo)');
+    return 'čtečka Prodejna' . ($sm !== '' ? ' (na směně ' . $sm . ')' : ' (bez přihlášení)');
 }
 
 /** Události poukazu od nejstarší: [['cas', 'text', 'kdo', 'vydani' => bool], …]. */

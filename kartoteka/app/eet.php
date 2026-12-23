@@ -261,17 +261,15 @@ function eet_na_smene(): array
     } catch (Throwable $e) { return []; }
 }
 
-/** Kdo peníze přijal: vybraný ve formuláři, jinak vedoucí podle přihlášení, jinak recepční podle směny (tablet a čtečka mohou být společné). */
+/** Kdo peníze přijal: vybraný ve formuláři (jen platba u rezervace), jinak přihlášený; čtečka Prodejna bez přihlášení = kdo je sám na směně. U poukazů se nevybírá. */
 function eet_prijal(): string
 {
     $v = trim((string)($_POST['prijal'] ?? ''));
     if ($v !== '' && q1('SELECT 1 FROM uzivatele WHERE jmeno=? AND aktivni=1', [$v])) return $v;
-    $u = uzivatel(); $ja = (string)($u['jmeno'] ?? '');
-    if ($ja !== '' && smi_upravit_tym($u)) return $ja;
+    $ja = (string)(uzivatel()['jmeno'] ?? '');
+    if ($ja !== '') return $ja;
     $sm = eet_na_smene();
-    if ($ja !== '' && in_array($ja, $sm, true)) return $ja;
-    if (count($sm) === 1) return $sm[0];
-    return $ja !== '' ? $ja : 'neurčeno';
+    return count($sm) === 1 ? $sm[0] : 'neurčeno';
 }
 
 /** Volba „Peníze přijal(a)“ / „Vydal(a)“: lidé s účtem v kartotéce, ti na směně první. Když nejde poznat, kdo to je, musí se vybrat. */
@@ -508,7 +506,7 @@ function eet_poukaz_karta(array $p): string
     $prodej = false; foreach ($rows as $t) if ($t['typ'] === 'poukaz_prodej' && !q1('SELECT 1 FROM eet_trzby WHERE storno_id=?', [$t['id']])) $prodej = true;
     $o = '<section class="card" id="eet"><h2>💰 EET</h2>' . eet_test_pruh() . eet_radky_html($rows);
     if (!$prodej && in_array($p['stav'], ['zaplaceno', 'vydano'], true)) {
-        $o .= '<details><summary class="small">Zaplatil zákazník poukaz na místě a není tu zapsaný?</summary><form method="post" style="margin-top:8px">' . csrf_pole() . '<input type="hidden" name="akce" value="eet_poukaz"><p class="muted small">Poukaz zaplacený převodem z domova se neeviduje.</p>' . eet_prijal_volba() . '<div style="display:flex;flex-wrap:wrap;gap:8px">';
+        $o .= '<details><summary class="small">Zaplatil zákazník poukaz na místě a není tu zapsaný?</summary><form method="post" style="margin-top:8px">' . csrf_pole() . '<input type="hidden" name="akce" value="eet_poukaz"><p class="muted small">Poukaz zaplacený převodem z domova se neeviduje.</p><div style="display:flex;flex-wrap:wrap;gap:8px">';
         foreach (EET_ZPUSOBY as $k => $n) $o .= '<button class="btn" name="zpusob" value="' . $k . '" data-confirm="Zaevidovat prodej poukazu za ' . kc((int)$p['hodnota']) . '?">' . h($n) . '</button>';
         $o .= '</div></form></details>';
     }

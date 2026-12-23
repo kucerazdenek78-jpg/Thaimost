@@ -214,7 +214,7 @@ function stranka_prodejna(): void
             <div><b><?= h($skenP['kod']) ?></b> — <?= h(STAVY_POUKAZU[$skenP['stav']] ?? $skenP['stav']) ?>, zůstatek <?= kc($skenP['zustatek']) ?><?= $skenP['platnost_do'] ? ', platí do ' . date('j. n. Y', strtotime((string)$skenP['platnost_do'])) : '' ?></div>
             <div class="muted small"><?= h((string)($skenP['sluzba_text'] ?? '')) ?><?= ($skenP['pro_koho'] ?? '') ? ' · pro ' . h($skenP['pro_koho']) : '' ?></div>
             <?php if (in_array($skenP['stav'], ['zaplaceno', 'vydano'], true)): ?>
-              <form method="post" style="margin-top:10px"><?= csrf_pole() ?><input type="hidden" name="akce" value="uplatnit"><input type="hidden" name="poukaz_id" value="<?= (int)$skenP['id'] ?>"><?= eet_prijal_volba('Kdo to označuje') ?><button class="btn big">✅ Označit jako uplatněný</button></form>
+              <form method="post" style="margin-top:10px"><?= csrf_pole() ?><input type="hidden" name="akce" value="uplatnit"><input type="hidden" name="poukaz_id" value="<?= (int)$skenP['id'] ?>"><button class="btn big">✅ Označit jako uplatněný</button></form>
             <?php else: ?>
               <p class="muted small" style="margin:8px 0 0">Tento poukaz nelze uplatnit (stav <?= h(STAVY_POUKAZU[$skenP['stav']] ?? $skenP['stav']) ?>).</p>
             <?php endif ?>
@@ -281,7 +281,7 @@ function stranka_prodejna(): void
               <?php if (trim((string)($p['venovani'] ?? '')) !== ''): ?><span class="small">Přání: <?= h($p['venovani']) ?></span><br><?php endif ?>
               <span class="pd-plat <?= $nezapl ? 'ne' : 'ano' ?>"><?= $nezapl ? '💵 vybrat hotově ' . kc($p['hodnota']) : '✓ už zaplaceno převodem' ?></span>
               <span class="muted small"> · <?= h(datum_cz($p['vytvoreno'], false)) ?> · kód <?= h($p['kod']) ?></span></div>
-            <form method="post" class="pd-vyr" onsubmit="return confirm(<?= h(json_encode('Poukaz č. ' . $cObj . ' – ' . $popisP . ($nezapl ? "\nZákazník zaplatil " . kc($p['hodnota']) . ' hotově' : "\nUž zaplaceno převodem") . " a poukaz dostal?\n\nNa poukazu má být napsané číslo " . $cObj . '.', JSON_UNESCAPED_UNICODE)) ?>)"><?= csrf_pole() ?><input type="hidden" name="akce" value="vydat"><?= eet_prijal_volba('Vydal(a)') ?><input type="hidden" name="poukaz_id" value="<?= (int)$p['id'] ?>">
+            <form method="post" class="pd-vyr" onsubmit="return confirm(<?= h(json_encode('Poukaz č. ' . $cObj . ' – ' . $popisP . ($nezapl ? "\nZákazník zaplatil " . kc($p['hodnota']) . ' hotově' : "\nUž zaplaceno převodem") . " a poukaz dostal?\n\nNa poukazu má být napsané číslo " . $cObj . '.', JSON_UNESCAPED_UNICODE)) ?>)"><?= csrf_pole() ?><input type="hidden" name="akce" value="vydat"><input type="hidden" name="poukaz_id" value="<?= (int)$p['id'] ?>">
               <button class="btn primary"><?= $nezapl ? '✅ Vydán a zaplacen' : '✅ Vydán' ?></button></form>
           </div>
         <?php endforeach ?>

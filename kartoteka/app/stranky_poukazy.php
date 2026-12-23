@@ -167,7 +167,6 @@ function stranka_poukaz_novy(array $u): void
         <p class="small" id="pkZakInfo" style="margin:4px 0 0" aria-live="polite"></p>
       </div>
       <label>Poznámka<input name="poznamka"></label>
-      <?= eet_prijal_volba('Vystavil(a) a vydal(a)') ?>
       <label class="check" id="pkZapl"><input type="checkbox" name="zaplaceno" value="1" checked> Zaplaceno a předáno teď</label>
       <p class="muted small" id="pkDarek" hidden>🎁 Dárek od salonu: poukaz platí hned, zákazník nic neplatí, nedostane razítko a do pokladny ani do EET nejde nic.</p>
       <button class="btn primary">Vystavit</button>
@@ -378,7 +377,6 @@ function stranka_poukaz(array $u): void
             <h3>🏠 Vydat na recepci</h3>
             <p class="muted small">Zákazník si poukaz vyzvedl osobně a platí hotově. Zapište číslo předtištěného poukazu, který jste mu dali – tím se označí jako zaplacený hotově a aktivní.</p>
             <label>Číslo předtištěného poukazu<input name="cislo_tisteny" value="<?= h($p['cislo_tisteny'] ?? '') ?>" required placeholder="např. 0247"></label>
-            <?= eet_prijal_volba('Vydal(a) a peníze přijal(a)') ?>
             <button class="btn primary" style="width:100%">✓ Vydat – zaplaceno hotově</button>
           </form>
           <hr>
