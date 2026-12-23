@@ -28,7 +28,8 @@ function stranka_login(): void
                 zamek_loginu_smaz($zadanyLogin);
                 $kam = $_SESSION['po_prihlaseni'] ?? '';
                 session_regenerate_id(true);
-                $_SESSION['uid'] = $u['id'];
+                $_SESSION['uid'] = $u['id']; $_SESSION['prihl_cas'] = time();
+                if (firemni_zarizeni()) firemni_nastav(true);   // prodloužit označení firemního telefonu
                 unset($_SESSION['po_prihlaseni']);
                 if (!empty($_POST['trvale'])) trvale_prihlaseni_vytvor((int)$u['id']);
                 q('INSERT INTO log(kdo,akce) VALUES(?,?)', [$u['jmeno'], 'prihlaseni' . (!empty($_POST['trvale']) ? ' (trvale)' : '')]);

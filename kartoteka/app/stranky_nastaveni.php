@@ -434,6 +434,12 @@ function stranka_aplikace(array $u): void
                 flash('PIN čtečky Prodejna uložen. Zařízení odemčená starým PINem se budou muset odemknout znovu.');
             }
         }
+        if (($_POST['akce'] ?? '') === 'firemni') {
+            $ano = !empty($_POST['zapnout']); firemni_nastav($ano);
+            if ($ano) $_SESSION['prihl_cas'] = time();
+            zapis_log('firemni_telefon', ($ano ? 'zapnuto' : 'vypnuto') . ' · ' . mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 120));
+            flash($ano ? 'Hotovo, tohle zařízení je teď firemní. Při střídání směny se samo odhlásí.' : 'Tohle zařízení už není firemní, nikoho samo neodhlásí.');
+        }
         presmeruj('/?r=aplikace');
     }
     require_once __DIR__ . '/push.php';   // Web Push: zapnutí upozornění na poptávky (VAPID klíč)
@@ -442,6 +448,15 @@ function stranka_aplikace(array $u): void
     hlavicka('Aplikace', 'aplikace'); ?>
     <h1 style="margin:.2em 0 0">📲 Aplikace</h1>
     <p class="muted small">Instalace systému na PC a aplikace ke stažení do telefonu/tabletu.</p>
+
+    <section class="card" id="firemni">
+      <h2>🔁 Firemní telefon: odhlášení při střídání</h2>
+      <?php $fir = firemni_zarizeni(); ?>
+      <p style="margin-top:0"><b><?= $fir ? '✅ Tohle zařízení je označené jako firemní.' : 'Tohle zařízení není označené jako firemní.' ?></b></p>
+      <p>Když začne směna někoho jiného, firemní telefon odhlásí toho, kdo na něm zůstal přihlášený. Řídí se schválenými směnami. Kdo se přihlásí až po střídání, třeba na záskok, zůstane přihlášený do dalšího střídání.</p>
+      <form method="post"><?= csrf_pole() ?><input type="hidden" name="akce" value="firemni"><?php if ($fir): ?><button class="btn">Zrušit označení</button><?php else: ?><input type="hidden" name="zapnout" value="1"><button class="btn primary">Označit tohle zařízení jako firemní</button><?php endif ?></form>
+      <?php if (!$fir): ?><p class="muted small">Klepněte na to přímo na firemním telefonu, v aplikaci, kterou recepce používá. Na svém vlastním ne.</p><?php endif ?>
+    </section>
 
     <section class="card aplikace">
       <h2>💻 PC – celý systém</h2>

@@ -55,6 +55,7 @@ function uzivatel(): ?array
     if (empty($_SESSION['uid'])) prihlaseni_z_cookie();
     if (empty($_SESSION['uid'])) return null;
     static $u = false;
+    if ($u === false && firemni_odhlasit()) return null;
     if ($u === false) $u = q1('SELECT * FROM uzivatele WHERE id=? AND aktivni=1', [$_SESSION['uid']]);
     return $u;
 }
@@ -118,6 +119,52 @@ function trvale_prihlaseni_zrus(): void
     $c = (string)($_COOKIE[TRVALE_COOKIE] ?? '');
     if (preg_match('~^(\d+):~', $c, $m)) { try { q('DELETE FROM prihlaseni_trvale WHERE id=?', [(int)$m[1]]); } catch (Throwable $e) {} }
     trvale_cookie('', time() - 3600);
+}
+
+// ---------- Firemní telefon: při střídání směny se odhlásí ten, kdo už na směně není ----------
+const FIREMNI_COOKIE = 'tmk_firemni';
+function firemni_zarizeni(): bool { return ($_COOKIE[FIREMNI_COOKIE] ?? '') === '1'; }
+function firemni_nastav(bool $ano): void
+{
+    if (headers_sent()) return;
+    $https = ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' || !empty($_SERVER['HTTPS']);
+    setcookie(FIREMNI_COOKIE, $ano ? '1' : '', ['expires' => time() + ($ano ? TRVALE_DNI * 86400 : -3600), 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
+}
+
+/** Čas poslední výměny na recepci, která přihlášeného vystřídala (0 = nikdo jiný právě směnu nemá, nebo ji má i on). */
+function firemni_vystridan(int $uid): int
+{
+    try { $sm = q("SELECT uzivatel_id, od, do_ FROM smeny WHERE stav='schvaleno' AND datum=? AND od<=?", [date('Y-m-d'), date('H:i')])->fetchAll(); }
+    catch (Throwable $e) { return 0; }
+    $ted = date('H:i'); $jiny = false; $zmena = '';
+    foreach ($sm as $s) {
+        $bezi = $s['do_'] > $ted;
+        if ((int)$s['uzivatel_id'] === $uid) { if ($bezi) return 0; $zmena = max($zmena, $s['do_']); }
+        elseif ($bezi) { $jiny = true; $zmena = max($zmena, $s['od']); }
+    }
+    return $jiny ? (int)strtotime(date('Y-m-d ') . $zmena) : 0;
+}
+
+/**
+ * Na firemním telefonu odhlásí toho, koho vystřídala jiná směna. Kdo se přihlásil až po střídání (záskok, vedení), zůstane do další výměny.
+ * Rozepsaný formulář se nezahodí: 15 minut po střídání se odeslání ještě přijme.
+ */
+function firemni_odhlasit(): bool
+{
+    if (!firemni_zarizeni()) return false;
+    if (empty($_SESSION['prihl_cas'])) {   // přihlášení z trvalé cookie: platí čas, kdy se člověk opravdu přihlásil
+        $v = preg_match('~^(\d+):~', (string)($_COOKIE[TRVALE_COOKIE] ?? ''), $m) ? qv('SELECT vytvoreno FROM prihlaseni_trvale WHERE id=?', [(int)$m[1]]) : null;
+        $_SESSION['prihl_cas'] = $v ? (int)strtotime($v) : time();
+    }
+    $zmena = firemni_vystridan((int)$_SESSION['uid']);
+    if (!$zmena || $_SESSION['prihl_cas'] >= $zmena) return false;
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && time() - $zmena < 900) return false;
+    $j = (string)qv('SELECT jmeno FROM uzivatele WHERE id=?', [$_SESSION['uid']]);
+    trvale_prihlaseni_zrus(); unset($_COOKIE[TRVALE_COOKIE], $_SESSION['uid'], $_SESSION['prihl_cas']);
+    if (!headers_sent()) session_regenerate_id(true);
+    q('INSERT INTO log(kdo,akce,detail) VALUES(?,?,?)', [$j, 'odhlaseni', 'firemní telefon – střídání směny']);
+    flash("$j: odhlášeno, na směně je teď někdo jiný. Přihlaste se prosím svým jménem.", 'warn');
+    return true;
 }
 
 // ---------- Prodejna (čtečka na recepci): odemčení PINem bez přihlášení ----------
