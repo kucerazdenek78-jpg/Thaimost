@@ -124,36 +124,39 @@ function nedor_spust(): void
     @file_put_contents("$dir/nedorucene.json", json_encode(['cas' => nyni()] + $r, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE));
 }
 
-/** Poukazy, kterých se vrácený e-mail týká: podle kódu nebo čísla objednávky v předmětu, jinak podle adresy. */
+/** Poukazy, kterých se vrácený e-mail opravdu týká (kód poukazu nebo číslo objednávky v předmětu). Vánoční přání apod. o poukazu nic neříká. */
 function nedor_poukazy(array $n): array
 {
     $pr = (string)$n['predmet'];
-    if (preg_match('~\b(TM-[A-Z0-9-]+)\b~', $pr, $m) && ($p = q('SELECT * FROM poukazy WHERE kod=?', [$m[1]])->fetchAll())) return $p;
-    if (preg_match('~č\.\s*(\d{1,10})\b~u', $pr, $m) && ($p = q("SELECT * FROM poukazy WHERE vs=? OR (vs='' AND CAST(id AS TEXT)=?)", [$m[1], $m[1]])->fetchAll())) return $p;
-    return q("SELECT * FROM poukazy WHERE LOWER(objednal_email)=? AND stav IN ('objednano','zaplaceno','vydano') AND vytvoreno<=?", [$n['adresa'], $n['prijato']])->fetchAll();
+    if (preg_match('~\b(TM-[A-Z0-9-]+)\b~', $pr, $m)) return q('SELECT * FROM poukazy WHERE kod=?', [$m[1]])->fetchAll();
+    if (preg_match('~poukazu\s+č\.\s*(\d{1,10})\b~u', $pr, $m)) return q("SELECT * FROM poukazy WHERE vs=? OR (COALESCE(vs,'')='' AND CAST(id AS TEXT)=?)", [$m[1], $m[1]])->fetchAll();
+    return [];
 }
 
-/** Nevyřešené vrácené e-maily (jeden řádek na adresu). Vyřešené je i to, co už odešlo znovu na jinou adresu, která se nevrátila. */
+/** Nevyřešené vrácené e-maily: jeden řádek na poukaz (poukazy_radky) a jeden na adresu u ostatní pošty.
+ *  Vyřešené je i to, co už odešlo znovu na jinou adresu, která se nevrátila, nebo kde už je v kartě jiný e-mail. 'hromadny' = přání, slevy (jen na kartě zákazníka). */
 function nedor_otevrene(): array
 {
     static $mem = null; if ($mem !== null) return $mem;
     try {
-        nedor_tabulka(); $o = [];
+        nedor_tabulka(); $pouk = []; $ost = [];
         foreach (q('SELECT * FROM nedorucene WHERE vyreseno IS NULL ORDER BY prijato DESC')->fetchAll(PDO::FETCH_ASSOC) as $n) {
-            $n['poukazy_radky'] = [];
-            $pk = nedor_poukazy($n);
-            foreach ($pk as $p) {
-                if (in_array($p['stav'], ['zruseno', 'uplatneno', 'propadle'], true)) continue;
+            foreach ($pk = nedor_poukazy($n) as $p) {
+                if (isset($pouk[$p['id']]) || in_array($p['stav'], ['zruseno', 'uplatneno', 'propadle'], true)) continue;
                 $jinam = qv("SELECT 1 FROM emaily e WHERE (e.predmet LIKE ? OR (?<>'' AND e.predmet LIKE ?)) AND LOWER(e.komu)<>? AND e.ucet='zakaznici' AND e.stav='odeslano' AND e.id>?
-                    AND NOT EXISTS (SELECT 1 FROM nedorucene x WHERE x.adresa=LOWER(e.komu)) LIMIT 1", ['%' . $p['kod'] . '%', (string)$p['vs'], '%č. ' . $p['vs'], $n['adresa'], (int)$n['email_id']]);
-                if (!$jinam) $n['poukazy_radky'][] = $p;
+                    AND NOT EXISTS (SELECT 1 FROM nedorucene x WHERE x.email_id=e.id) LIMIT 1", ['%' . $p['kod'] . '%', (string)$p['vs'], '%poukazu č. ' . $p['vs'], $n['adresa'], (int)$n['email_id']]);
+                // objednávka se vrátila, ale novější e-mail k poukazu na stejnou adresu už prošel (třeba po uvolnění plné schránky)
+                $proslo = $jinam ?: qv("SELECT 1 FROM emaily e WHERE e.predmet LIKE ? AND LOWER(e.komu)=? AND e.stav='odeslano' AND e.id>? AND e.odeslano<? AND NOT EXISTS (SELECT 1 FROM nedorucene x WHERE x.email_id=e.id) LIMIT 1",
+                    ['%' . $p['kod'] . '%', $n['adresa'], (int)$n['email_id'], date('Y-m-d H:i:s', time() - 7200)]);
+                if (!$proslo) $pouk[$p['id']] = ['poukazy_radky' => [$p], 'hromadny' => false] + $n;
             }
-            if ($pk && !$n['poukazy_radky']) continue;
-            if (!$pk && !qv('SELECT 1 FROM zakaznici WHERE LOWER(email)=?', [$n['adresa']])) continue;   // e-mail už je opravený
-            if (!isset($o[$n['adresa']])) $o[$n['adresa']] = $n;
-            else foreach ($n['poukazy_radky'] as $p) if (!in_array($p['id'], array_column($o[$n['adresa']]['poukazy_radky'], 'id'))) $o[$n['adresa']]['poukazy_radky'][] = $p;
+            if ($pk || isset($ost[$n['adresa']]) || !qv('SELECT 1 FROM zakaznici WHERE LOWER(email)=?', [$n['adresa']])) continue;
+            $hr = false;
+            try { $hr = (bool)qv('SELECT 1 FROM rozesilky WHERE predmet=? LIMIT 1', [$n['predmet']]); } catch (Throwable $e) {}
+            $ost[$n['adresa']] = ['poukazy_radky' => [], 'hromadny' => $hr || str_contains($n['predmet'], 'doklad o zaplacení')] + $n;
         }
-        return $mem = array_values($o);
+        foreach ($pouk as $x) unset($ost[$x['adresa']]);
+        return $mem = array_merge(array_values($pouk), array_values($ost));
     } catch (Throwable $e) { error_log('nedoručené: ' . $e->getMessage()); return $mem = []; }
 }
 
@@ -182,7 +185,7 @@ function nedor_zak_html(string $adresa): string
 /** Upozornění nahoře v Poukazech a v Přišlo z webu. */
 function nedor_banner(): string
 {
-    $l = nedor_otevrene(); if (!$l) return '';
+    $l = array_values(array_filter(nedor_otevrene(), fn($n) => !$n['hromadny'])); if (!$l) return '';
     $o = '<div class="flash err"><b>⚠️ E-mail nedoručen: ' . count($l) . '</b> – zákazníkovi nic nepřišlo, zavolejte mu.<ul style="list-style:none;margin:6px 0 0;padding:0">';
     foreach ($l as $n) {
         $o .= '<li style="padding:6px 0;border-top:1px solid rgba(179,38,30,.2)">';
@@ -191,7 +194,7 @@ function nedor_banner(): string
                 . (trim((string)$p['objednal_tel']) !== '' ? ' · <a href="tel:' . h($p['objednal_tel']) . '">📞 ' . h(telefon_cz($p['objednal_tel'])) . '</a>' : '') . '</div>';
         } else {
             $z = q1('SELECT * FROM zakaznici WHERE LOWER(email)=? LIMIT 1', [$n['adresa']]);
-            $o .= $z ? '<a href="/?r=zakaznik&amp;id=' . (int)$z['id'] . '#email"><b>' . h(jmeno_z($z)) . '</b></a> · <a href="tel:' . h($z['telefon']) . '">📞 ' . h(telefon_cz($z['telefon'])) . '</a><br>' : '';
+            $o .= $z ? '<a href="/?r=zakaznik&amp;id=' . (int)$z['id'] . '#email"><b>' . h(jmeno_z($z)) . '</b></a> · „' . h($n['predmet']) . '“ · <a href="tel:' . h($z['telefon']) . '">📞 ' . h(telefon_cz($z['telefon'])) . '</a><br>' : '';
         }
         $o .= '<span class="small">' . h($n['adresa']) . ' – ' . h($n['duvod']) . '</span></li>';
     }
