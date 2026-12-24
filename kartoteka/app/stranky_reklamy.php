@@ -2,7 +2,7 @@
 // Správa → Reklamní materiály: hotové reklamy (obrázky, videa, texty) na jednom místě, ke stažení a zkopírování.
 // Soubory leží v repu webu (assets/reklamy/, assets/video/) a načítají se z GitHub Pages, takže se nemusí nahrávat na NAS.
 
-const REKLAMY_WEB = 'https://kucerazdenek78-jpg.github.io/Thaimost/';
+const REKLAMY_WEB = 'https://www.thaimost.cz/'; // přímo, ne přes github.io (ten přesměrovává na http:// a prohlížeč by to mohl blokovat)
 
 function reklamy_seznam(): array
 {
@@ -13,7 +13,7 @@ function reklamy_seznam(): array
         [
             'nazev' => 'Reel – Vánoční přání a poděkování', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 17 s',
             'kde' => 'Facebook Reels a Stories, WhatsApp stav i zpráva', 'pridano' => '24. 12. 2026',
-            'soubor' => $p . 'vanocni-prani-reel-9x16.mp4', 'nahled' => $p . 'vanocni-prani-reel-9x16.jpg',
+            'soubor' => $p . 'vanocni-prani-reel-9x16.mp4?v=2', 'nahled' => $p . 'vanocni-prani-reel-9x16.jpg',
             'pozn' => 'Krásné Vánoce, Děkujeme, Přejeme vám klid a zdraví + kontakt na konci, naše hudba Chrám. Má pod 16 MB, takže projde i WhatsAppem.',
             'texty' => reklamy_texty_prani(),
         ],
