@@ -7,7 +7,40 @@ const REKLAMY_WEB = 'https://kucerazdenek78-jpg.github.io/Thaimost/';
 function reklamy_seznam(): array
 {
     $w = REKLAMY_WEB;
+    $p = $w . 'assets/reklamy/vanocni-prani-2026/';
     return [
+        // ——— Štědrý den 2026: přání a poděkování zákazníkům (AI Magnific + hudba Chrám) ———
+        [
+            'nazev' => 'Reel – Vánoční přání a poděkování', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 17 s',
+            'kde' => 'Facebook Reels a Stories, WhatsApp stav i zpráva', 'pridano' => '24. 12. 2026',
+            'soubor' => $p . 'vanocni-prani-reel-9x16.mp4', 'nahled' => $p . 'vanocni-prani-reel-9x16.jpg',
+            'pozn' => 'Krásné Vánoce, Děkujeme, Přejeme vám klid a zdraví + kontakt na konci, naše hudba Chrám. Má pod 16 MB, takže projde i WhatsAppem.',
+            'texty' => reklamy_texty_prani(),
+        ],
+        [
+            'nazev' => 'Vánoční přání – Krásné Vánoce', 'typ' => 'obrazek', 'format' => '4:5 · 1080×1350',
+            'kde' => 'Facebook příspěvek', 'pridano' => '24. 12. 2026',
+            'soubor' => $p . 'prani-feed-4x5.jpg',
+            'odkaz' => $p . 'prani-story-9x16.jpg', 'odkaz_text' => 'Verze na výšku 9:16',
+            'pozn' => 'Druhé tlačítko je verze na výšku pro Stories a WhatsApp stav.',
+            'texty' => reklamy_texty_prani('Facebook – přání', 'WhatsApp – stav'),
+        ],
+        [
+            'nazev' => 'Vánoční poděkování – Děkujeme', 'typ' => 'obrazek', 'format' => '4:5 · 1080×1350',
+            'kde' => 'Facebook příspěvek', 'pridano' => '24. 12. 2026',
+            'soubor' => $p . 'podekovani-feed-4x5.jpg',
+            'odkaz' => $p . 'podekovani-story-9x16.jpg', 'odkaz_text' => 'Verze na výšku 9:16',
+            'pozn' => 'Druhé tlačítko je verze na výšku pro Stories a WhatsApp stav.',
+            'texty' => reklamy_texty_prani('Facebook – poděkování', 'WhatsApp – stav'),
+        ],
+        [
+            'nazev' => 'Vánoční přání do WhatsApp zprávy', 'typ' => 'obrazek', 'format' => '1:1 · 1080×1080',
+            'kde' => 'WhatsApp zpráva, Facebook', 'pridano' => '24. 12. 2026',
+            'soubor' => $p . 'whatsapp-1x1.jpg',
+            'odkaz' => $p . 'texty-vanocni-prani.txt', 'odkaz_text' => 'Všechny texty (.txt)',
+            'pozn' => 'Čtverec, ve WhatsApp konverzaci je vidět celý.',
+            'texty' => reklamy_texty_prani('WhatsApp – zpráva zákazníkům', 'WhatsApp – stav'),
+        ],
         // ——— Prosinec 2026: reel pro zákazníky (nabídka + co chystáme) ———
         [
             'nazev' => 'Reel – Kdy jste naposledy opravdu vypnuli?', 'typ' => 'video', 'format' => '9:16 · 1080×1920 · 35 s',
@@ -163,6 +196,18 @@ function reklamy_seznam(): array
     ];
 }
 
+/** Vánoční přání a poděkování 24. 12. 2026: texty pro Facebook a WhatsApp (stejné jsou v assets/reklamy/vanocni-prani-2026/texty-vanocni-prani.txt). */
+function reklamy_texty_prani(string ...$klice): array
+{
+    $t = [
+        'Facebook – přání' => "Krásné Vánoce z Thai Most 🪷✨\n\nPřejeme vám klid, teplo domova a chvíle jen pro sebe. A děkujeme, že k nám chodíte. Bez vás by to nebylo ono.\n\nTým Thai Most\n📍 tř. SNP 2654/26, Most\n🌐 www.thaimost.cz\n\n#thaimost #thajskemasaze #most #vanoce",
+        'Facebook – poděkování' => "Děkujeme 🙏🪷\n\nZa vaši důvěru, za každou návštěvu i za milá slova, která u nás necháváte. Moc si toho vážíme.\n\nKrásné a klidné Vánoce vám přeje tým Thai Most ✨\n\n📍 tř. SNP 2654/26, Most\n🌐 www.thaimost.cz",
+        'WhatsApp – zpráva zákazníkům' => "Dobrý den,\nkrásné Vánoce, klid a pohodu vám přeje tým Thai Most 🪷✨\nDěkujeme za vaši důvěru a za každou návštěvu.\n\nThajské masáže Most\nwww.thaimost.cz",
+        'WhatsApp – stav' => "Krásné Vánoce a děkujeme, že jste s námi 🪷✨ Tým Thai Most",
+    ];
+    return $klice ? array_intersect_key($t, array_flip($klice)) : $t;
+}
+
 function reklamy_text_chystame(): string
 {
     return "Kdy jste naposledy opravdu vypnuli? \u{1FAB7}\n\n"
@@ -308,7 +353,8 @@ function stranka_reklamy(array $u): void
           <details class="rozbal"><summary><b>Texty do reklamy</b></summary>
             <?php foreach ($r['texty'] as $k => $t): ?>
               <div class="rk-text"><div class="small muted"><?= h($k) ?></div><div class="rk-t"><?= h($t) ?></div>
-                <button type="button" class="btn rk-kop" data-t="<?= h($t) ?>">Kopírovat</button></div>
+                <button type="button" class="btn rk-kop" data-t="<?= h($t) ?>">Kopírovat</button>
+                <button type="button" class="btn rk-txt" data-n="<?= h($r['nazev'] . ' - ' . $k) ?>" data-t="<?= h($t) ?>">⬇ Text (.txt)</button></div>
             <?php endforeach ?>
           </details>
         <?php endif ?>
@@ -330,6 +376,11 @@ function stranka_reklamy(array $u): void
       var t=b.getAttribute('data-t');
       (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent='Zkopírováno ✓';setTimeout(function(){b.textContent='Kopírovat'},1800)},
         function(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();b.textContent='Zkopírováno ✓';});
+    });});
+    document.querySelectorAll('.rk-txt').forEach(function(b){b.addEventListener('click',function(){
+      var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+b.getAttribute('data-t').replace(/\n/g,'\r\n')],{type:'text/plain;charset=utf-8'}));
+      a.download=b.getAttribute('data-n').replace(/[^\p{L}\p{N} ()-]+/gu,'').replace(/ +/g,' ').trim()+'.txt';
+      document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
     });});
     </script>
     <?php paticka();
