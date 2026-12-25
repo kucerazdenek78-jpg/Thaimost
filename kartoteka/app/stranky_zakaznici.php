@@ -200,6 +200,7 @@ function stranka_zakaznik(array $u): void
         WHERE r.zakaznik_id=? ORDER BY COALESCE(r.zacatek, r.vytvoreno) DESC LIMIT 100", [$id])->fetchAll();
 
     hlavicka(jmeno_z($z), 'zakaznici'); ?>
+    <?php if (is_file(__DIR__ . '/odstoupeni.php')) { require_once __DIR__ . '/odstoupeni.php'; echo ods_zpet_html(); } ?>
     <h1><?= h(jmeno_z($z)) ?> <?= stitky_html(zakaznik_stitky($z, $st)) ?></h1>
     <?= zakaznik_poukazy_souhrn($pkVse) ?>
     <div class="cols">

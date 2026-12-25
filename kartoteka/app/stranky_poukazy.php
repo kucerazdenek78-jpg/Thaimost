@@ -45,7 +45,7 @@ function stranka_poukazy(array $u): void
       <tr><th>Kód</th><th>Stav</th><th>Platba</th><th>Hodnota</th><th>Zůstatek</th><th>Pro</th><th>Objednal</th><th>Platnost</th><th>Vytvořeno</th><?php if ($f === 'bezcisla'): ?><th>Doplnit číslo</th><?php endif ?></tr>
       <?php foreach ($rows as $pk): ?>
         <tr onclick="location='/?r=poukaz&id=<?= $pk['id'] ?>'">
-          <td><a href="/?r=poukaz&id=<?= $pk['id'] ?>"><?= h($pk['kod']) ?></a><?= ($pk['motiv'] ?? '') === 'vanocni' ? ' 🎄' : '' ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><b class="small">obj. č. <?= h(poukaz_cislo_obj($pk)) ?></b><?php endif ?><?php if (trim((string)($pk['cislo_tisteny'] ?? '')) !== ''): ?><br><span class="muted small">🏠 č. <?= h($pk['cislo_tisteny']) ?></span><?php endif ?></td>
+          <td><a href="/?r=poukaz&id=<?= $pk['id'] ?>"><?= h($pk['kod']) ?></a><?= ($pk['motiv'] ?? '') === 'vanocni' ? ' 🎄' : '' ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><b class="small">obj. č. <?= h(poukaz_cislo_obj($pk)) ?></b><?php endif ?><?php if (trim((string)$pk['vs']) !== '' && (($pk['zdroj'] ?? '') !== 'web' || $pk['vs'] !== (string)poukaz_cislo_obj($pk))): ?><br><span class="small">VS <?= h($pk['vs']) ?></span><?php endif ?><?php if (trim((string)($pk['cislo_tisteny'] ?? '')) !== ''): ?><br><span class="muted small">🏠 č. <?= h($pk['cislo_tisteny']) ?></span><?php endif ?></td>
           <td><span class="stav p-<?= h($pk['stav']) ?>"><?= h(STAVY_POUKAZU[$pk['stav']]) ?></span><?php if (nedor_poukaz((int)$pk['id'])): ?><br><b class="small" style="color:var(--err)">⚠️ e-mail nedoručen</b><?php endif ?><?php if (in_array($pk['stav'], ['vydano', 'uplatneno'], true) && ($vy = poukaz_vydal_mapa()[$pk['kod']] ?? '') !== ''): ?><br><span class="muted small">vydal(a) <?= h($vy) ?></span><?php endif ?></td>
           <?php $plt = mb_strtolower((string)($pk['platba'] ?? '')); $pltTxt = $plt === 'darek' ? '🎁 dárek' : (str_contains($plt, 'převod') ? '🏦 převodem' : (str_contains($plt, 'hotov') ? '💵 hotově' : (trim($plt) !== '' ? h($pk['platba']) : '—'))); ?>
           <td style="white-space:nowrap"><?= $pltTxt ?><?php if (($pk['zdroj'] ?? '') === 'web'): ?><br><span class="muted small"><?= poukaz_chce_email($pk) ? 'e-mailem' : 'osobně v salonu' ?></span><?php endif ?></td>
@@ -297,6 +297,7 @@ function stranka_poukaz(array $u): void
     $eetVolba = function_exists('eet_zapnuto') && eet_zapnuto() && !eet_poukaz_na_sluzbu($p) ? '<label class="check small"><input type="checkbox" name="eet" value="1" checked> zákazník ho teď uplatnil v salonu (EET)</label>' : '';
     $hist = poukaz_historie($p); $vydal = poukaz_vydal($hist);
     hlavicka('Poukaz ' . $p['kod'], 'poukazy'); ?>
+    <?= function_exists('ods_zpet_html') ? ods_zpet_html() : '' ?>
     <?= function_exists('ods_html') ? ods_html((int)$p['id']) : '' ?>
     <?php if (isset($_GET['hotovo']) && $p['stav'] === 'vydano'): ?><section class="card" style="background:#e7f3ec"><h2>✅ Poukaz je hotový, stačí ho vytisknout</h2>
       <p><a class="btn primary" style="min-height:52px;font-size:1.1rem;display:inline-flex;align-items:center" href="/?r=poukaz_tisk&amp;id=<?= $id ?>" target="_blank">🖨 Vytisknout</a> <a class="btn" style="min-height:52px;display:inline-flex;align-items:center" href="/?r=poukaz_pdf&amp;id=<?= $id ?>&amp;stahnout=1">⬇ Stáhnout PDF</a></p>

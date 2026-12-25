@@ -78,22 +78,73 @@ function ods_akce(): void
     presmeruj($_SERVER['REQUEST_URI'] ?? '/?r=poukazy');
 }
 
+/** Poukazy, kterých se odstoupení může týkat: podle zapsaného čísla; když nesedí, podle e-mailu, pak podle jména. Vrací [jak nalezeno, poukazy]. */
+function ods_poukazy(array $r): array
+{
+    $pole = 'SELECT * FROM poukazy WHERE ';
+    if ($r['poukaz_id'] && ($p = q1($pole . 'id=?', [(int)$r['poukaz_id']]))) return ['cislo', [$p]];
+    if ($p = poukaz_podle_kodu((string)$r['cislo'])) return ['cislo', [$p]];
+    foreach (array_unique([$r['email'], $r['cislo']]) as $m) if (str_contains($m, '@')
+        && ($n = q($pole . "zdroj<>'vzor' AND LOWER(TRIM(objednal_email))=LOWER(?) ORDER BY id DESC LIMIT 6", [trim($m)])->fetchAll())) return ['email', $n];
+    $jm = mb_strtolower(preg_replace('~\s+~u', ' ', trim($r['jmeno'])));
+    $n = array_filter(q($pole . "zdroj<>'vzor' ORDER BY id DESC LIMIT 1500")->fetchAll(), fn($p) => mb_strtolower(preg_replace('~\s+~u', ' ', trim((string)$p['objednal_jmeno']))) === $jm);
+    return ['jmeno', array_slice(array_values($n), 0, 6)];
+}
+
+/** Karta zákazníka k odstoupení: podle nalezeného poukazu, jinak jediný zákazník s tímto e-mailem. 0 = není. */
+function ods_zakaznik(array $r, string $jak, array $pks): int
+{
+    if ($jak !== 'jmeno') foreach ($pks as $p) if ($id = poukaz_objednatel_id($p)) return $id;
+    $z = q('SELECT id FROM zakaznici WHERE LOWER(TRIM(email))=LOWER(?) LIMIT 2', [trim($r['email'])])->fetchAll();
+    if (count($z) === 1) return (int)$z[0]['id'];
+    $ids = array_values(array_unique(array_filter(array_map('poukaz_objednatel_id', $pks))));
+    return count($ids) === 1 ? $ids[0] : 0;
+}
+
+/** Tlačítko zpět na odstoupení: na kartě zákazníka i poukazu, dokud se člověk nevrátí na seznam poukazů. */
+function ods_zpet_html(): string
+{
+    if (isset($_GET['ods'])) $_SESSION['ods_zpet'] = time();
+    if (time() - (int)($_SESSION['ods_zpet'] ?? 0) > 3600) return '';
+    return '<a class="btn primary" href="/?r=poukazy#odstoupeni" style="position:fixed;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;min-height:48px;display:inline-flex;align-items:center;box-shadow:0 3px 12px rgba(0,0,0,.3)">‹ Zpět na odstoupení</a>';
+}
+
+/** Řádky poukazu s údaji pro dohledání platby v bance (VS, částka, kdy přišla). */
+function ods_poukaz_html(array $p, array $r): string
+{
+    $o = '<div style="margin-top:8px;padding:10px 12px;background:#fff;border:1px solid #f0d4d1;border-radius:10px">🎁 <a href="/?r=poukaz&amp;id=' . (int)$p['id'] . '&amp;ods=1"><b>' . h($p['kod']) . '</b></a> · ' . h(STAVY_POUKAZU[$p['stav']] ?? $p['stav'])
+        . ' · ' . h(trim((string)$p['sluzba_text']) !== '' ? $p['sluzba_text'] : 'na částku') . '<br>VS <b style="font-size:1.15em;user-select:all">' . h(trim((string)$p['vs']) ?: '—') . '</b> · částka <b>' . kc((int)$p['hodnota']) . '</b>';
+    $pl = q("SELECT prijato, castka_hal, vs, protistrana FROM platby WHERE poukaz_id=? AND stav='sparovano' ORDER BY prijato", [(int)$p['id']])->fetchAll();
+    foreach ($pl as $x) $o .= '<br>💳 <b>Platba přišla ' . h(date('j. n. Y', strtotime($x['prijato']))) . '</b> · ' . h(kc((int)round($x['castka_hal'] / 100)))
+        . (trim($x['vs']) !== '' && trim($x['vs']) !== trim((string)$p['vs']) ? ' · v bance s VS <b>' . h($x['vs']) . '</b>' : '') . (trim($x['protistrana']) !== '' ? ' · od ' . h($x['protistrana']) : '');
+    if (!$pl) {
+        $kdy = $p['stav'] === 'objednano' ? null : poukaz_zaplaceno_kdy($p);
+        $o .= '<br>' . ($p['stav'] === 'objednano' ? '<b class="warn">Platba nepřišla, nejspíš není co vracet. Ověřte v bance.</b>' : ($kdy ? 'Označeno jako zaplacené ' . h(date('j. n. Y', strtotime($kdy))) . ', platba z banky není připojená.' : 'Platba z banky není připojená.'));
+    }
+    return $o . '<br><span class="muted small">Objednáno ' . h(date('j. n. Y', strtotime((string)$p['vytvoreno']))) . (trim((string)$p['objednal_jmeno']) !== '' ? ' · ' . h($p['objednal_jmeno']) : '') . '</span>'
+        . ((strtotime($r['cas']) - strtotime((string)$p['vytvoreno'])) > 14 * 86400 + 86399 ? ' · <b class="warn">víc než 14 dní od objednání</b>' : '') . '</div>';
+}
+
 /** Rámeček s odstoupeními: na seznamu poukazů všechna nevyřízená, v kartě poukazu všechna k tomu poukazu. */
 function ods_html(?int $poukazId = null): string
 {
     $rows = ods_nevyrizene($poukazId);
+    if ($poukazId === null) unset($_SESSION['ods_zpet']);
     if (!$rows) return '';
-    $o = '<section class="card" style="border:2px solid #b3261e;background:#fdf3f2"><h2 style="margin-top:0">↩️ Odstoupení od smlouvy' . ($poukazId === null ? ' – k vyřízení (' . count($rows) . ')' : '') . '</h2>';
+    $o = '<section class="card" id="odstoupeni" style="scroll-margin-top:110px;border:2px solid #b3261e;background:#fdf3f2"><h2 style="margin-top:0">↩️ Odstoupení od smlouvy' . ($poukazId === null ? ' – k vyřízení (' . count($rows) . ')' : '') . '</h2>';
     foreach ($rows as $r) {
         $nove = $r['stav'] === 'nove';
-        $pk = $r['poukaz_id'] ? q1('SELECT id, kod, stav, hodnota, vytvoreno FROM poukazy WHERE id=?', [(int)$r['poukaz_id']]) : null;
-        $o .= '<div style="padding:8px 0;border-top:1px solid #f0d4d1"><b>' . h($r['jmeno']) . '</b> · <a href="mailto:' . h($r['email']) . '">' . h($r['email']) . '</a> · č. <b>' . h($r['cislo']) . '</b>'
+        [$jak, $pks] = ods_poukazy($r); $zid = ods_zakaznik($r, $jak, $pks);
+        $jmeno = $zid ? '<a href="/?r=zakaznik&amp;id=' . $zid . '&amp;ods=1#poukazy" title="Otevřít kartu zákazníka"><b>' . h($r['jmeno']) . '</b></a>' : '<b>' . h($r['jmeno']) . '</b> <span class="muted small">(v zákaznících není)</span>';
+        $o .= '<div style="padding:8px 0;border-top:1px solid #f0d4d1">' . $jmeno . ' · <a href="mailto:' . h($r['email']) . '">' . h($r['email']) . '</a>' . ($r['cislo'] !== $r['email'] ? ' · zapsané číslo <b>' . h($r['cislo']) . '</b>' : '')
             . ' · přijato ' . h(date('j. n. Y H:i', strtotime($r['cas'])))
             . ($nove ? ' · <b>platbu vrátit do ' . h(date('j. n. Y', strtotime($r['cas'] . ' +14 days'))) . '</b>' : ' · <span class="muted">vyřízeno ' . h(date('j. n. Y', strtotime((string)$r['vyrizeno']))) . ' (' . h($r['vyridil']) . ')</span>')
             . ($r['poznamka'] !== '' ? '<br><span class="muted">Poznámka zákazníka: ' . h($r['poznamka']) . '</span>' : '');
-        if ($poukazId === null) $o .= '<br>' . ($pk ? 'Poukaz <a href="/?r=poukaz&amp;id=' . (int)$pk['id'] . '"><b>' . h($pk['kod']) . '</b></a> · ' . h(STAVY_POUKAZU[$pk['stav']] ?? $pk['stav']) . ' · ' . kc((int)$pk['hodnota']) . ' · vytvořen ' . h(date('j. n. Y', strtotime((string)$pk['vytvoreno'])))
-                                             . ((strtotime($r['cas']) - strtotime((string)$pk['vytvoreno'])) > 14 * 86400 + 86399 ? ' · <b class="warn">víc než 14 dní od objednání</b>' : '')
-                                           : '<b class="warn">Poukaz s tímto číslem v kartotéce není – ověřte u zákazníka.</b>');
+        if ($poukazId === null) {
+            if (!$pks) $o .= '<br><b class="warn">Poukaz jsme nenašli podle čísla, e-mailu ani jména – ověřte u zákazníka.</b>';
+            elseif ($jak !== 'cislo') $o .= '<br><b class="warn">Zákazník nezapsal správné číslo.</b> Podle ' . ($jak === 'email' ? 'e-mailu' : 'jména') . ' to ' . (count($pks) > 1 ? 'mohou být tyto poukazy – ověřte, kterého se to týká:' : 'je nejspíš tenhle poukaz:');
+            foreach ($pks as $p) $o .= ods_poukaz_html($p, $r);
+        }
         if ($nove) $o .= '<form method="post" class="inline" style="margin-top:6px">' . csrf_pole() . '<input type="hidden" name="akce" value="ods_vyrizeno"><input type="hidden" name="ods_id" value="' . (int)$r['id'] . '">'
             . '<button class="btn" onclick="return confirm(\'Označit odstoupení jako vyřízené? (Platbu a zrušení poukazu řešíte ručně.)\')">✓ Vyřízeno</button></form>';
         $o .= '</div>';
