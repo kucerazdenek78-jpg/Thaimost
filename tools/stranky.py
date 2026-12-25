@@ -526,9 +526,10 @@ def page_odstoupeni():
 .ods-hotovo{{background:#eef6ee;border:1px solid #b9d7ba;color:#1e4620;padding:18px 20px;border-radius:12px;margin-top:18px;font-size:1.05rem;line-height:1.6}}
 </style>
 <script src="{R}assets/js/data.js"></script>
+<script src="{R}assets/js/api.js?v=20261225a"></script>
 <script>
 (function(){{
-  var API=(window.THAI&&window.THAI.api)||"https://masage.dvere.app", f=document.getElementById('odsForm'), ch=document.getElementById('odsChyba'), b=document.getElementById('odsBtn'), ok=document.getElementById('odsHotovo');
+  var f=document.getElementById('odsForm'), ch=document.getElementById('odsChyba'), b=document.getElementById('odsBtn'), ok=document.getElementById('odsHotovo');
   function chyba(t){{ch.textContent=t;ch.hidden=!t;}}
   f.addEventListener('submit',function(ev){{
     ev.preventDefault();
@@ -537,8 +538,7 @@ def page_odstoupeni():
     chyba('');b.disabled=true;b.textContent='Odesílám…';
     var konec=function(t){{b.disabled=false;b.textContent='Potvrdit odstoupení od smlouvy';chyba(t);}};
     var nouze='Odstoupení se nepodařilo odeslat. Zkuste to prosím znovu, nebo nám ho pošlete e-mailem na salon@thaimost.cz.';
-    fetch(API+'/api/odstoupeni',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(d)}})
-      .then(function(r){{return r.json();}})
+    window.ThaiApi.post('/api/odstoupeni',d)
       .then(function(j){{
         if(!j||!j.ok){{konec((j&&j.chyba)||nouze);return;}}
         f.hidden=true;ok.hidden=false;

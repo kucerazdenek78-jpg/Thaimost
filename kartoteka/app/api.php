@@ -72,6 +72,13 @@ function api_route(string $cesta): void
     // AI asistent Muse (Meta): MCP server, jen čtení bez osobních údajů, přístup klíčem (Správa → Muse)
     if ($cesta === '/api/mcp') { require_once __DIR__ . '/muse.php'; muse_api(); }
 
+    // kontrola na pozadí proti robotům (app/overeni.php): značka pro prohlížeč + ověření před zpracováním veřejných formulářů
+    if (($cesta === '/api/overeni' && $m === 'GET') || ($m === 'POST' && in_array($cesta, ['/api/zajem', '/api/poukaz', '/api/odstoupeni', '/api/moje'], true))) {
+        $znacka = '';
+        try { require_once __DIR__ . '/overeni.php'; if ($m === 'GET') $znacka = ov_vydej(); else ov_hlidej(substr($cesta, 5)); }
+        catch (Throwable $e) { error_log('overeni: ' . $e->getMessage()); }   // porucha kontroly formulář nikdy nezablokuje
+        if ($m === 'GET') api_odpoved(['ok' => true, 'ov' => $znacka]);
+    }
     if ($cesta === '/api/zajem' && $m === 'POST') api_zajem();
     if ($cesta === '/api/poukaz' && $m === 'POST') api_poukaz();
     if ($cesta === '/api/odstoupeni' && $m === 'POST') { require_once __DIR__ . '/odstoupeni.php'; api_odstoupeni(); }
