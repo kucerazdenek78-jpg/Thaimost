@@ -160,6 +160,7 @@ function nedor_tik(): void
         @flush();
         if (session_status() === PHP_SESSION_ACTIVE) @session_write_close();
         try { nedor_nacti(); } catch (Throwable $e) { error_log('nedoručené: ' . $e->getMessage()); }
+        try { if (is_file(__DIR__ . '/odstoupeni.php')) { require_once __DIR__ . '/odstoupeni.php'; ods_tik(); } } catch (Throwable $e) { error_log('odstoupení: ' . $e->getMessage()); }
         try { dotaz_tik(); } catch (Throwable $e) { error_log('dotaz: ' . $e->getMessage()); }
     });
 }
