@@ -40,9 +40,10 @@ function dotaz_kandidati(): array
 {
     static $mem = null; if ($mem !== null) return $mem;
     try {
-        dotaz_tabulka(); nedor_tabulka(); $o = [];
+        dotaz_tabulka(); nedor_tabulka(); $o = []; $ods = [];
+        if (is_file(__DIR__ . '/odstoupeni.php')) { require_once __DIR__ . '/odstoupeni.php'; $ods = ods_poukazy_id(); }   // odstoupil sám → neptat se
         foreach (q("SELECT * FROM poukazy WHERE stav='objednano' AND vytvoreno<=? AND id NOT IN (SELECT poukaz_id FROM poukaz_dotazy) ORDER BY vytvoreno DESC LIMIT 200", [date('Y-m-d H:i:s', time() - 86400)])->fetchAll(PDO::FETCH_ASSOC) as $p)
-            if ($d = dotaz_druhy($p)) $o[] = [$p, $d];
+            if (!isset($ods[(int)$p['id']]) && ($d = dotaz_druhy($p))) $o[] = [$p, $d];
         return $mem = $o;
     } catch (Throwable $e) { error_log('dotaz: ' . $e->getMessage()); return $mem = []; }
 }

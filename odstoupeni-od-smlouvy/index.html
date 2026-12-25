@@ -114,6 +114,7 @@ fbq('track', 'PageView');
     ev.preventDefault();
     var d={jmeno:f.jmeno.value.trim(),cislo:f.cislo.value.trim(),email:f.email.value.trim(),poznamka:f.poznamka.value.trim(),web:f.web.value,potvrzeno:1};
     if(!d.jmeno||!d.cislo||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)){chyba('Vyplňte prosím jméno, číslo objednávky nebo poukazu a platný e-mail.');return;}
+    if(d.cislo.indexOf('@')>-1){chyba('Sem patří číslo objednávky nebo kód poukazu, ne e-mail. Je v předmětu našeho e-mailu s objednávkou, např. 26210. Když ho nemůžete najít, napište sem „nevím“ a my objednávku dohledáme.');f.cislo.focus();return;}
     chyba('');b.disabled=true;b.textContent='Odesílám…';
     var konec=function(t){b.disabled=false;b.textContent='Potvrdit odstoupení od smlouvy';chyba(t);};
     var nouze='Odstoupení se nepodařilo odeslat. Zkuste to prosím znovu, nebo nám ho pošlete e-mailem na salon@thaimost.cz.';
