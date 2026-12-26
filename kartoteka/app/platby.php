@@ -204,6 +204,24 @@ function platby_rozpoznej(string $t): array
     return $r;
 }
 
+/** Platba na zrušenou objednávku: zákazník dostane e-mail, že dorazila pozdě a že se ozveme. Jen u ověřeného avíza od banky a jednou za platbu.
+ *  Vrací větu do upozornění salonu. */
+function platby_po_zruseni_zakaznik(array $p, array $zr): string
+{
+    $komu = trim((string)$zr['objednal_email']);
+    if (qv("SELECT 1 FROM log WHERE akce='platba_po_zruseni' AND detail LIKE ? LIMIT 1", ["platba #$p[id] %"])) return 'Zákazník už o tom e-mail dostal.';
+    if (!$p['overeny']) return 'Zákazníkovi jsme nic neposlali, odesílatel avíza není ověřený. Zkontrolujte platbu v bance.';
+    if (!filter_var($komu, FILTER_VALIDATE_EMAIL)) return 'Zákazník nemá platný e-mail, zavolejte mu.';
+    $c = poukaz_cislo_obj($zr); $kc = number_format($p['castka_hal'] / 100, $p['castka_hal'] % 100 ? 2 : 0, ',', ' ') . ' Kč';
+    $t = ['Dobrý den,', '', "děkujeme, dorazila nám vaše platba $kc k objednávce dárkového poukazu č. $c. Objednávka už ale byla v té době zrušená, proto vám poukaz nepřišel automaticky.", '',
+        'O peníze nepřijdete. Brzy se vám ozveme a domluvíme se, jestli vám poukaz vystavíme, nebo platbu vrátíme. Můžete nám to také rovnou napsat v odpovědi na tento e-mail.', '',
+        'Nic dalšího prosím neplaťte.', '', 'Děkujeme.', 'Thajské masáže Most', 'SNP 2654/26, 434 01 Most', '+420 778 429 329 · salon@thaimost.cz', 'www.thaimost.cz'];
+    try { $eid = posli_email($komu, "Thai Most – platba ke zrušené objednávce č. $c", implode("\n", $t) . "\n"); } catch (Throwable $e) { error_log('platba po zrušení: ' . $e->getMessage()); $eid = 0; }
+    if (!$eid) return 'E-mail zákazníkovi se nepodařilo odeslat, dejte mu vědět sami.';
+    q('INSERT INTO log(kdo,akce,detail) VALUES(?,?,?)', ['systém', 'platba_po_zruseni', "platba #$p[id] $zr[kod] e-mail → $komu"]);
+    return "Zákazníkovi jsme na $komu napsali, že platba dorazila po zrušení objednávky a že se mu ozvete.";
+}
+
 /** Návrh spárování: VS + částka → poukaz ve stavu „objednáno“. */
 function platby_navrh(int $id): void
 {
@@ -221,6 +239,7 @@ function platby_navrh(int $id): void
                 . "Zrušený poukaz: $zr[kod] – " . (trim((string)$zr['sluzba_text']) !== '' ? $zr['sluzba_text'] : kc((int)$zr['hodnota'])) . "\n"
                 . "Objednal: $zr[objednal_jmeno], tel. $zr[objednal_tel], $zr[objednal_email]\n"
                 . 'Platba přijata: ' . date('j. n. Y H:i', strtotime((string)$p['prijato'])) . (trim((string)$p['protistrana']) !== '' ? ", od: $p[protistrana]" : '') . "\n\n"
+                . platby_po_zruseni_zakaznik($p, $zr) . "\n\n"
                 . "Kartotéka ji s ničím nespárovala. Buď ji spárujte s novou objednávkou zákazníka, nebo peníze vraťte:\n"
                 . rtrim(cfg()['url'], '/') . "/?r=nastaveni&sekce=platby\n";
             foreach (posta_upozorneni() as $adr) posli_email($adr, "Platba $kc na ZRUŠENÝ poukaz (VS $p[vs])", $txt, null, 'interni');
