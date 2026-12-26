@@ -82,7 +82,9 @@ fbq('track', 'PageView');
 <section class="sub-body"><div class="wrap">
   <div class="sub-text" style="max-width:720px">
     <h1>Odstoupení od smlouvy</h1>
-    <p>Dárkový poukaz zakoupený online můžete jako spotřebitel do 14 dnů od zakoupení vrátit bez udání důvodu, pokud ještě nebyl uplatněn. Stačí vyplnit formulář a potvrdit ho tlačítkem. Přijetí vám obratem potvrdíme e-mailem a zaplacenou částku vrátíme do 14 dnů od odstoupení. Podrobnosti najdete v <a href="../obchodni-podminky-provozni-rad-gdpr.pdf" target="_blank">obchodních podmínkách</a> (čl. 6).</p>
+    <div class="ods-info"><b>Ještě jste nezaplatili?</b> Objednávku už prosím neplaťte a formulář vyplňovat nemusíte. Když platba převodem nepřijde do 5 dnů od objednání, objednávka se sama zruší.</div>
+    <p><b>Platí jen pro poukazy koupené online a zaplacené převodem.</b> Neplatí pro poukazy, které si vyzvedáváte a platíte na prodejně, protože ty se kupují až v salonu.</p>
+    <p>Poukaz koupený online můžete jako spotřebitel do 14 dnů od zakoupení vrátit bez udání důvodu, pokud ještě nebyl uplatněn. Stačí vyplnit formulář a potvrdit ho tlačítkem. Přijetí vám obratem potvrdíme e-mailem a zaplacenou částku vrátíme do 14 dnů od odstoupení. Podrobnosti najdete v <a href="../obchodni-podminky-provozni-rad-gdpr.pdf" target="_blank">obchodních podmínkách</a> (čl. 6).</p>
     <form id="odsForm" class="ods-form" novalidate>
       <label>Jméno a příjmení<input id="odsJmeno" name="jmeno" autocomplete="name" maxlength="80" required></label>
       <label>Číslo objednávky nebo kód poukazu <small>(najdete ho v e-mailu s potvrzením objednávky nebo na poukazu)</small><input id="odsCislo" name="cislo" maxlength="40" required placeholder="např. 26210 nebo TM-26-ABCDE"></label>
@@ -101,6 +103,7 @@ fbq('track', 'PageView');
 .ods-form{display:grid;gap:14px;margin-top:18px}.ods-form label{display:grid;gap:6px;font-weight:600}.ods-form small{font-weight:400;opacity:.75}
 .ods-form input,.ods-form textarea{font:inherit;padding:12px 14px;border:1px solid #cdbfa9;border-radius:10px;background:#fff;color:inherit;width:100%;box-sizing:border-box}
 .ods-form .btn{justify-self:start;min-height:52px;padding:0 26px;font-size:1.05rem}.ods-form .btn[disabled]{opacity:.6}
+.ods-info{background:#fff3dc;border:1px solid #ecd3a0;padding:14px 18px;border-radius:12px;margin:14px 0 18px;line-height:1.6}
 .ods-chyba{background:#fdecea;color:#8c1d18;padding:10px 14px;border-radius:10px;margin:0}.ods-pozn{font-size:.92rem;opacity:.8;margin:0}
 .ods-hotovo{background:#eef6ee;border:1px solid #b9d7ba;color:#1e4620;padding:18px 20px;border-radius:12px;margin-top:18px;font-size:1.05rem;line-height:1.6}
 </style>
@@ -122,7 +125,7 @@ fbq('track', 'PageView');
       .then(function(j){
         if(!j||!j.ok){konec((j&&j.chyba)||nouze);return;}
         f.hidden=true;ok.hidden=false;
-        ok.innerHTML='<b>Odstoupení od smlouvy jsme přijali'+(j.cas?' dne '+j.cas:'')+'.</b><br>Potvrzení jsme poslali na e-mail <span id="odsKam"></span>. Kdyby nedorazilo do několika minut, podívejte se do nevyžádané pošty, nebo nám napište na <a href="mailto:salon@thaimost.cz">salon@thaimost.cz</a>.';
+        ok.innerHTML='<b>Odstoupení od smlouvy jsme přijali'+(j.cas?' dne '+j.cas:'')+'.</b><br>Pokud jste ještě nezaplatili, už prosím nic neplaťte.<br>Potvrzení jsme poslali na e-mail <span id="odsKam"></span>. Kdyby nedorazilo do několika minut, podívejte se do nevyžádané pošty, nebo nám napište na <a href="mailto:salon@thaimost.cz">salon@thaimost.cz</a>.';
         document.getElementById('odsKam').textContent=d.email;ok.scrollIntoView({block:'center'});
       }).catch(function(){konec(nouze);});
   });

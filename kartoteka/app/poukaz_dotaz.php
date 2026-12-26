@@ -67,7 +67,8 @@ function dotaz_email(array $ps, array $d, string $token): array
     $u1 = 'Dobrý den,'; $u2 = 'děkujeme za vaši objednávku dárkového poukazu. Prosíme jen o dořešení ' . ($vic ? 'objednávek, které zůstaly nezaplacené' : 'jedné objednávky, která zůstala nezaplacená') . '.';
     $n1 = count($za) > 1 ? 'Tyto objednávky už máte zaplacené:' : 'Tuto objednávku už máte zaplacenou:'; $n2 = $vic ? 'Tyto zbývá dořešit (nezaplacené):' : 'Tuto zbývá dořešit (nezaplacená):';
     $ot = $vic ? 'Nejspíš vznikly omylem, když jste objednávali znovu. Můžeme je zrušit?' : 'Nejspíš vznikla omylem, když jste objednávali znovu. Můžeme ji zrušit?';
-    $kon = 'Zaplacených poukazů se to netýká, ty platí dál beze změny.';
+    $do = function_exists('storno_do') ? array_filter(array_map('storno_do', $ps)) : [];
+    $kon = 'Zaplacených poukazů se to netýká, ty platí dál beze změny.' . (count($do) === count($ps) ? ' Když neodpovíte a nezaplatíte, ' . ($vic ? 'nezaplacené objednávky se samy zruší.' : 'nezaplacená objednávka se po ' . storno_datum(max($do)) . ' sama zruší.') : '');
     $b1 = $vic ? 'Zrušit všechny nezaplacené' : "Zrušit objednávku č. $c"; $b2 = $vic ? 'Některou si chci nechat' : 'Chci si ji nechat a zaplatit';
     $text = "$u1\n\n$u2\n\n$n1\n- " . implode("\n- ", $za) . "\n\n$n2\n- " . implode("\n- ", $rad) . "\n\n$ot\n\n$b1:\n" . dotaz_url($token, 'zrusit') . "\n\n$b2:\n" . dotaz_url($token, 'nechat') . "\n\n$kon\n\nDěkujeme.\nThajské masáže Most\nSNP 2654/26, 434 01 Most\n+420 778 429 329 · salon@thaimost.cz\nwww.thaimost.cz\n";
     $blok = fn(string $n, array $l, string $zn, string $bg, string $f) => '<span style="display:block;background:' . $bg . ';border-radius:10px;padding:12px 16px"><b style="color:' . $f . '">' . h($n) . '</b><br>' . implode('<br>', array_map(fn($x) => $zn . ' ' . h($x), $l)) . '</span>';

@@ -483,13 +483,14 @@ function poukaz_email_objednavka(int $pid): void
             poukaz_chce_email($p)
                 ? 'Jakmile platba dorazí na náš účet, pošleme vám poukaz e-mailem – obvykle do 90 minut od připsání platby (převod z jiné banky může trvat až do dalšího pracovního dne).'
                 : 'Jakmile platba dorazí na náš účet, poukaz pro vás připravíme na recepci.');
+        if (function_exists('storno_do') && ($do = storno_do($p))) array_push($r, '', 'Zaplaťte prosím do ' . storno_datum($do) . '. Když platba do té doby nepřijde, objednávka se sama zruší a nemusíte nic dělat.');
     } else {
         array_push($r, 'Pro poukaz se prosím zastavte na recepci v otevírací době (Po–Pá 9–20 h) a zaplaťte ho v hotovosti – ' . kc((int)$p['hodnota']) . '.',
             "Stačí říct číslo objednávky $cislo.");
     }
     if (!empty($p['platnost_do'])) array_push($r, '', 'Poukaz platí do ' . date('j. n. Y', strtotime((string)$p['platnost_do'])) . ' – do té doby je potřeba se na masáž objednat (telefon 778 429 329).');
-    // poučení o odstoupení jen u objednávky z webu (smlouva uzavřená na dálku)
-    if (($p['zdroj'] ?? '') === 'web') array_push($r, '', 'Od smlouvy můžete do 14 dnů od zakoupení odstoupit, dokud poukaz není uplatněn – online na https://www.thaimost.cz/odstoupeni-od-smlouvy/ nebo e-mailem na salon@thaimost.cz.');
+    // poučení o odstoupení jen u poukazu koupeného online převodem (vyzvednutý na prodejně se kupuje až v salonu)
+    if (($p['zdroj'] ?? '') === 'web' && poukaz_platba_prevodem($p)) array_push($r, '', 'Od smlouvy můžete do 14 dnů od zakoupení odstoupit, dokud poukaz není uplatněn – online na https://www.thaimost.cz/odstoupeni-od-smlouvy/ nebo e-mailem na salon@thaimost.cz.');
     array_push($r, '', 'Děkujeme a těšíme se na vás.', 'Thajské masáže Most', 'SNP 2654/26, 434 01 Most', '+420 778 429 329 · salon@thaimost.cz', 'www.thaimost.cz', '', 'Uložte si nás do telefonu, ať při hovoru vidíte, kdo volá: https://www.thaimost.cz/thai-most.vcf');
     posli_email($p['objednal_email'], "Thai Most – objednávka dárkového poukazu č. $cislo", implode("\n", $r) . "\n");
 }
@@ -512,14 +513,14 @@ function poukaz_email_uplatneno(array $pred): bool
 
 /** Zrušení poukazu v kartotéce: zákazník dostane e-mail, že je objednávka zrušená. U nezaplacené objednávky i s výzvou, ať neplatí.
  *  $predtim = stav před zrušením. Vrací true, když se e-mail odeslal. */
-function poukaz_email_zruseno(int $pid, string $predtim): bool
+function poukaz_email_zruseno(int $pid, string $predtim, string $duvod = ''): bool
 {
     $p = q1('SELECT * FROM poukazy WHERE id=?', [$pid]);
     if (!$p || !filter_var($p['objednal_email'], FILTER_VALIDATE_EMAIL)) return false;
     $popis = trim((string)$p['sluzba_text']) !== '' ? $p['sluzba_text'] . ' (' . kc((int)$p['hodnota']) . ')' : 'na částku ' . kc((int)$p['hodnota']);
     $cislo = poukaz_cislo_obj($p);
-    $r = ['Dobrý den,', '', "objednávku dárkového poukazu č. $cislo – $popis – jsme zrušili."];
-    if ($predtim === 'objednano') array_push($r, '', 'Nic prosím neplaťte. Pokud jste platbu už odeslali, dejte nám vědět a domluvíme se na dalším postupu.');
+    $r = ['Dobrý den,', '', "objednávku dárkového poukazu č. $cislo – $popis – jsme zrušili" . ($duvod !== '' ? ", $duvod" : '') . '.'];
+    if ($predtim === 'objednano') array_push($r, '', 'Nic prosím neplaťte. Pokud jste platbu už odeslali, dejte nám vědět a domluvíme se na dalším postupu.' . ($duvod !== '' ? ' Pokud poukaz ještě chcete, stačí ho na www.thaimost.cz objednat znovu.' : ''));
     else array_push($r, '', 'V případě dotazů nám prosím zavolejte nebo napište.');
     array_push($r, '', 'Děkujeme za pochopení.', 'Thajské masáže Most', 'SNP 2654/26, 434 01 Most', '+420 778 429 329 · salon@thaimost.cz', 'www.thaimost.cz');
     return posli_email($p['objednal_email'], "Thai Most – zrušení objednávky dárkového poukazu č. $cislo", implode("\n", $r) . "\n") > 0;

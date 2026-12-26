@@ -137,8 +137,10 @@
     const opt = prevod ? [["prevod", T("Převodem / QR platbou předem")]] : [["salon", T("Hotově v salonu při vyzvednutí")]];
     sel.innerHTML = opt.map(o => `<option value="${o[0]}">${V.esc(o[1])}</option>`).join("");
     if ($("#platbaPozn")) $("#platbaPozn").textContent = prevod
-      ? T("Objednávka se odešle do salonu. Poukaz zaplatíte převodem s QR kódem, který se ukáže po odeslání – platba se s objednávkou spáruje sama.")
+      ? T("Objednávka se odešle do salonu. Poukaz zaplatíte převodem s QR kódem, který se ukáže po odeslání – platba se s objednávkou spáruje sama.") + " " + T("Nezaplacená objednávka se po 5 dnech sama zruší.")
       : T("Objednávka se odešle do salonu. Poukaz zaplatíte hotově při vyzvednutí v salonu.");
+    /* odstoupení do 14 dnů platí jen pro poukaz koupený online; vyzvednutý se kupuje až na prodejně */
+    const ods = $(".v-odstoupeni"); if (ods) ods.hidden = osobne;
   }
   nabidniPrevod();
   $("#prevzeti").addEventListener("change", () => { nabidniPrevod(); if (typeof buildPicker === "function") buildPicker(); if (typeof update === "function") update(); });
@@ -447,6 +449,7 @@
             : T("Děkujeme! Salon se vám ozve na telefon <b>{tel}</b> a domluví převzetí.", { tel: V.esc(payload.telefon) });
       done.innerHTML = `<span class="eyebrow">${V.esc(T("Hotovo"))}</span><h3>${V.esc(T("Objednávka č. {vs} přijata", { vs }))}</h3>
         <p>${kontakt}${qr ? " " + T("Platbu proveďte podle QR kódu níže.") : ""}</p>
+        ${r.zaplatit_do ? "<p>" + V.esc(T("Zaplaťte prosím do {datum}. Když platba do té doby nepřijde, objednávka se sama zruší.", { datum: r.zaplatit_do })) + "</p>" : ""}
         ${platnostBlok(r)}
         ${qr}
         <div class="sum">${V.esc(textZak)}</div>

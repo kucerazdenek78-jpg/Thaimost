@@ -463,5 +463,7 @@
  "Pozor, české telefonní číslo má 9 číslic. Zkontrolujte ho prosím.": "Achtung, eine tschechische Telefonnummer besteht aus 9 Ziffern. Bitte überprüfen Sie sie.",
  "Stačí jedna špatná číslice a nedovoláme se vám.": "Schon eine einzige falsche Ziffer, und wir können Sie nicht erreichen.",
  "Opravit telefon": "Telefonnummer korrigieren",
- "Na tohle číslo vám zavoláme a domluvíme termín:": "Wir rufen Sie unter dieser Nummer an und vereinbaren einen Termin:"
+ "Na tohle číslo vám zavoláme a domluvíme termín:": "Wir rufen Sie unter dieser Nummer an und vereinbaren einen Termin:",
+ "Nezaplacená objednávka se po 5 dnech sama zruší.": "Eine unbezahlte Bestellung wird nach 5 Tagen automatisch storniert.",
+ "Zaplaťte prosím do {datum}. Když platba do té doby nepřijde, objednávka se sama zruší.": "Bitte zahlen Sie bis zum {datum}. Sollte die Zahlung bis dahin nicht eingegangen sein, wird die Bestellung automatisch storniert."
 }

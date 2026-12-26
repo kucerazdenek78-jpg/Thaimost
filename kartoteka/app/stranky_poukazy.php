@@ -305,6 +305,7 @@ function stranka_poukaz(array $u): void
     <h1>Poukaz <?= h($p['kod']) ?><?php if (($p['zdroj'] ?? '') === 'web'): ?> <span class="muted small">objednávka č. <?= h(poukaz_cislo_obj($p)) ?><?= trim((string)($p['kampan'] ?? '')) !== '' ? ' · přišel z: ' . h($p['kampan']) : '' ?></span><?php endif ?> <span class="stav p-<?= h($p['stav']) ?>"><?= h(STAVY_POUKAZU[$p['stav']]) ?></span></h1>
     <?php $plS = poukaz_platba_stav($p); if ($plS) echo '<p style="margin:-6px 0 14px;font-weight:600;color:' . $plS[1] . '">' . h($plS[0]) . '</p>'; ?>
     <?= nedor_poukaz_html($p) ?>
+    <?= function_exists('storno_html') ? storno_html($p) : '' ?>
     <?php if (!nedor_poukaz($id) && $p['stav'] === 'objednano' && ($dz = nedor_dalsi_html($p) ?: dotaz_html($p)) !== ''): ?><section class="card"><?= $dz ?></section><?php endif ?>
     <div class="cols">
       <div>

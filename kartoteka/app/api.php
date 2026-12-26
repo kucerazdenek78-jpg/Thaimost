@@ -280,7 +280,8 @@ function api_poukaz(): void
     // Kód poukazu zákazníkovi nevracíme – platí až po zaplacení a vydání v salonu. Číslo poukazu (= VS) a platnost ano.
     $ucet = salon_ucet(); $iban = ucet_iban($ucet);
     api_odpoved(['ok' => true, 'cislo' => $cislo, 'vs' => $cislo, 'castka' => $hodnota, 'platnost_do' => $platnost,
-        'platnost_txt' => date('j. n. Y', strtotime($platnost)), 'ucet' => $iban !== '' ? $ucet : '', 'iban' => $iban]);
+        'platnost_txt' => date('j. n. Y', strtotime($platnost)), 'ucet' => $iban !== '' ? $ucet : '', 'iban' => $iban,
+        'zaplatit_do' => function_exists('storno_do') && ($pp = q1('SELECT * FROM poukazy WHERE id=?', [$pid])) && ($do = storno_do($pp)) ? storno_datum($do) : '']);
 }
 
 

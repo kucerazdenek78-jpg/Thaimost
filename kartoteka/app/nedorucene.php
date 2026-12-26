@@ -2,6 +2,7 @@
 // Nedoručené e-maily: ze schránky pro zákazníky (Správa → Pošta) se čtou jen vrácené zprávy („Mailer Daemon“, „Nedoručitelná zpráva“),
 // přiřadí se k odeslanému e-mailu a u poukazu / zákazníka se ukáže ⚠️ E-mail nedoručen. Ze schránky se jen čte (EXAMINE, BODY.PEEK), nic se nemaže ani neoznačuje.
 
+if (is_file(__DIR__ . '/poukaz_storno.php')) require_once __DIR__ . '/poukaz_storno.php';   // nezaplacená online objednávka se po 5 dnech sama zruší
 require_once __DIR__ . '/poukaz_dotaz.php';   // dotaz zákazníkovi na zapomenutou objednávku
 
 function nedor_tabulka(): void
@@ -161,6 +162,7 @@ function nedor_tik(): void
         if (session_status() === PHP_SESSION_ACTIVE) @session_write_close();
         try { nedor_nacti(); } catch (Throwable $e) { error_log('nedoručené: ' . $e->getMessage()); }
         try { if (is_file(__DIR__ . '/odstoupeni.php')) { require_once __DIR__ . '/odstoupeni.php'; ods_tik(); } } catch (Throwable $e) { error_log('odstoupení: ' . $e->getMessage()); }
+        try { if (function_exists('storno_tik')) { dotaz_tabulka(); storno_tik(); } } catch (Throwable $e) { error_log('storno: ' . $e->getMessage()); }
         try { dotaz_tik(); } catch (Throwable $e) { error_log('dotaz: ' . $e->getMessage()); }
     });
 }

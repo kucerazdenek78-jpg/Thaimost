@@ -463,5 +463,7 @@
  "Pozor, české telefonní číslo má 9 číslic. Zkontrolujte ho prosím.": "Please note that Czech phone numbers have 9 digits. Please check it.",
  "Stačí jedna špatná číslice a nedovoláme se vám.": "Just one wrong digit and we won’t be able to reach you.",
  "Opravit telefon": "Correct the phone number",
- "Na tohle číslo vám zavoláme a domluvíme termín:": "We’ll call you on this number to arrange your appointment:"
+ "Na tohle číslo vám zavoláme a domluvíme termín:": "We’ll call you on this number to arrange your appointment:",
+ "Nezaplacená objednávka se po 5 dnech sama zruší.": "An unpaid order will be automatically cancelled after 5 days.",
+ "Zaplaťte prosím do {datum}. Když platba do té doby nepřijde, objednávka se sama zruší.": "Please pay by {datum}. If payment is not received by then, the order will be automatically cancelled."
 }
