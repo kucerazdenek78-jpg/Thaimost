@@ -575,7 +575,8 @@ window.TMMail = (function () {
     if (!$("#bJmeno").value.trim()) chyby.push(T("vyplňte jméno"));
     if (!$("#bPrijmeni").value.trim()) chyby.push(T("vyplňte příjmení"));
     if ($("#bTel").value.replace(/\D/g, "").length < 9) chyby.push(T("vyplňte telefon"));
-    if ($("#bMail").value.trim() && !window.TMMail.platny($("#bMail").value)) chyby.push(T("opravte e-mail, není ve správném tvaru"));
+    if (!$("#bMail").value.trim()) chyby.push(T("vyplňte e-mail"));
+    else if (!window.TMMail.platny($("#bMail").value)) chyby.push(T("opravte e-mail, není ve správném tvaru"));
     if (!$("#bGdpr").checked) chyby.push(T("potvrďte souhlas"));
     if (chyby.length) { err.textContent = chybyText(chyby); err.style.display = "block"; return; }
     err.style.display = "none";

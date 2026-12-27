@@ -88,6 +88,7 @@ window.THAI_I18N.de = {
  "Opravit telefon": "Telefonnummer korrigieren",
  "vyberte masáž": "Wählen Sie eine Massage aus",
  "vyplňte příjmení": "Geben Sie Ihren Nachnamen ein",
+ "vyplňte e-mail": "Bitte geben Sie Ihre E-Mail-Adresse ein",
  "potvrďte souhlas": "Bestätigen Sie Ihre Zustimmung",
  "Na tohle číslo vám zavoláme a domluvíme termín:": "Wir rufen Sie unter dieser Nummer an und vereinbaren einen Termin:",
  "Ano, odeslat": "Ja, senden",

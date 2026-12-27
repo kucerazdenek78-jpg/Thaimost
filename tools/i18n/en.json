@@ -194,7 +194,6 @@
  "večer (17–20)": "evening (5–8 pm)",
  "Jméno *": "First name *",
  "Příjmení *": "Surname *",
- "E-mail <span class=\"hint\">(pro potvrzení)</span>": "Email <span class=\"hint\">(for confirmation)</span>",
  "např. raději silnější tlak, přijdeme dva": "e.g. we’d prefer a bit more pressure; there’ll be two of us",
  "Souhlasím se zpracováním uvedených údajů za účelem domluvení termínu.": "I consent to the processing of the above data for the purpose of arranging an appointment.",
  "Odeslat": "Send",
@@ -465,5 +464,7 @@
  "Opravit telefon": "Correct the phone number",
  "Na tohle číslo vám zavoláme a domluvíme termín:": "We’ll call you on this number to arrange your appointment:",
  "Nezaplacená objednávka se po 5 dnech sama zruší.": "An unpaid order will be automatically cancelled after 5 days.",
- "Zaplaťte prosím do {datum}. Když platba do té doby nepřijde, objednávka se sama zruší.": "Please pay by {datum}. If payment is not received by then, the order will be automatically cancelled."
+ "Zaplaťte prosím do {datum}. Když platba do té doby nepřijde, objednávka se sama zruší.": "Please pay by {datum}. If payment is not received by then, the order will be automatically cancelled.",
+ "E-mail * <span class=\"hint\">(pošleme potvrzení a dáme vědět, když se uvolní termín)</span>": "Email * <span class=\"hint\">(we’ll send you a confirmation and let you know when a slot becomes available)</span>",
+ "vyplňte e-mail": "Please enter your email address"
 }

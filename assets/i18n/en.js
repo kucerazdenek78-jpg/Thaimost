@@ -88,6 +88,7 @@ window.THAI_I18N.en = {
  "Opravit telefon": "Correct the phone number",
  "vyberte masáž": "Choose a massage",
  "vyplňte příjmení": "Please enter your surname",
+ "vyplňte e-mail": "Please enter your email address",
  "potvrďte souhlas": "Please confirm your consent",
  "Na tohle číslo vám zavoláme a domluvíme termín:": "We’ll call you on this number to arrange your appointment:",
  "Ano, odeslat": "Yes, send",
