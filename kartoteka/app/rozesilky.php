@@ -9,6 +9,10 @@
 const ROZ_DAVKA = 5;            // kolik e-mailů se pošle při jednom průchodu (nejvýš jednou za minutu)
 const ROZ_ZA_HODINU = 120;      // výchozí strop za hodinu (jde změnit na stránce)
 
+/** Připravený e-mail pro ty, kdo poptávali určitý den; {den} se při založení rozesílky nahradí („zítra (pondělí 28. 12.)“). */
+const ROZ_SABLONA_DEN = ['Volné místo na den, který jste chtěli', 'Thai Most – máme volné místo {den}',
+    "Dobrý den,\n\npsali jste nám, že byste k nám chtěli na masáž. Máme pro Vás dobrou zprávu – {den} máme volné místo.\n\nJestli o něj máte zájem, zavolejte nám prosím co nejdřív na +420 778 429 329. Termín platí až po domluvě, volná místa rychle mizí.\n\nPokud už termín máte domluvený, berte prosím tento e-mail jako bezpředmětný.\n\nTěšíme se na Vás.\nVaše Thai Most", 'volna-mista', 'Zavolat 778 429 329', 'https://www.thaimost.cz/'];
+
 function roz_tabulky(): void
 {
     static $hotovo = false;
@@ -30,6 +34,12 @@ function roz_tabulky(): void
         if (!in_array('sleva_proc', $sl, true)) $pdo->exec("ALTER TABLE $tab ADD COLUMN sleva_proc INTEGER NOT NULL DEFAULT 0");
         if (!in_array('sleva_dni', $sl, true)) $pdo->exec("ALTER TABLE $tab ADD COLUMN sleva_dni INTEGER NOT NULL DEFAULT 30");
     }
+    // připravený e-mail k poptávkám na den – jednou doplnit k už založeným (když ho někdo smaže, nevrací se)
+    if (!qv("SELECT 1 FROM nastaveni WHERE klic='roz_sablona_den'")) {
+        $pdo->exec("INSERT OR IGNORE INTO nastaveni(klic,hodnota) VALUES('roz_sablona_den','1')");
+        if ((int)$pdo->query('SELECT COUNT(*) FROM rozesilky_sablony')->fetchColumn()) { [$n, $p, $t, $o, $tt, $tu] = ROZ_SABLONA_DEN;
+            $pdo->prepare('INSERT INTO rozesilky_sablony(nazev,predmet,text,poradi,obrazek,tl_text,tl_url) VALUES(?,?,?,0,?,?,?)')->execute([$n, $p, $t, $o, $tt, $tu]); }
+    }
     // oprava vánočního přání: salon masíruje i o svátcích (jednorázově přepíše starou větu, i v rozpracovaných konceptech)
     foreach (['rozesilky_sablony', "rozesilky WHERE stav='koncept'"] as $kde) { [$tab, $pod] = array_pad(explode(' WHERE ', $kde), 2, '1');
         $pdo->prepare("UPDATE $tab SET text=REPLACE(text, ?, ?) WHERE $pod AND text LIKE ?")->execute(['Těšíme se na Vás zase po svátcích.', 'Těšíme se na Vás – masírujeme i o svátcích.', '%Těšíme se na Vás zase po svátcích.%']); }
@@ -44,6 +54,7 @@ function roz_vychozi_sablony(): array
     return [
         ['Dlouho jsme Vás neviděli – sleva', 'Thai Most – dlouho jsme Vás neviděli, máme pro Vás slevu',
             "Dobrý den,\n\nuž je to delší doba, co jste u nás byli naposledy, a rádi bychom Vás zase viděli. Jako pozvánku pro Vás máme slevu na jednu masáž podle Vašeho výběru – kód najdete níže.\n\nTermín si domluvíte na telefonu +420 778 429 329 nebo přes web www.thaimost.cz. Slevový kód nám řekněte při objednání nebo na recepci.\n\nTěšíme se na Vás.\nVaše Thai Most", 'odpocinek', 'Objednat masáž', 'https://www.thaimost.cz/', 10, 30],
+        ROZ_SABLONA_DEN,
         ['Volná místa na masáže', 'Thai Most – tento týden máme volné termíny',
             "Dobrý den,\n\ntento týden se nám uvolnilo několik termínů na masáže. Pokud jste se k nám chystali, je teď dobrá chvíle.\n\nTermín si domluvíte na telefonu +420 778 429 329 nebo přes web www.thaimost.cz.\n\nTěšíme se na Vás.\nVaše Thai Most", 'volna-mista', 'Objednat masáž', 'https://www.thaimost.cz/'],
         ['Dopřejte si odpočinek', 'Nechcete si odpočinout? Objednejte si masáž',
@@ -75,11 +86,76 @@ function roz_skupiny(): array
     ];
 }
 
+// ---------- Kdo poptával termín na určitý den (žádosti z webu, den je v textu „po 28. 12. 2026, dopoledne“) ----------
+const ROZ_DEN_ZPET = ['zpet3' => 3, 'zpet7' => 7];   // „chtěli přijít v posledních … dnech a je to nevyřízené“
+
+/** Den z textu poptávky (Y-m-d), '' když zákazník den nevybral. */
+function roz_den_z(string $pref): string
+{
+    return preg_match('~(\d{1,2})\.\s*(\d{1,2})\.\s*(20\d{2})~', $pref, $m) && checkdate((int)$m[2], (int)$m[1], (int)$m[3]) ? sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]) : '';
+}
+
+/** Poptávky po skupinách: 'den:2026-12-28', 'den:kdykoli', 'den:zpet3', 'den:zpet7' => [zákazník => řádek]. Bez blokovaných a bez těch, kdo už na ten den (nebo na později) rezervaci mají. */
+function roz_poptavky(): array
+{
+    static $o = null;
+    if ($o !== null) return $o;
+    $o = []; $dnes = date('Y-m-d');
+    $ma = [];
+    foreach (q("SELECT zakaznik_id, substr(zacatek,1,10) AS d FROM rezervace WHERE stav='potvrzeno' AND zacatek>=?", [$dnes])->fetchAll() as $x) $ma[(int)$x['zakaznik_id']][] = $x['d'];
+    foreach (q("SELECT r.id, r.zakaznik_id, r.stav, r.preferovano, r.vytvoreno, z.jmeno, z.prijmeni, z.email, z.telefon, s.nazev AS sluzba, v.popis AS var_popis
+        FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN varianty v ON v.id=r.varianta_id LEFT JOIN sluzby s ON s.id=v.sluzba_id
+        WHERE r.stav IN ('zadost','vyreseno') AND z.blokovany=0 ORDER BY r.stav='vyreseno', r.vytvoreno DESC")->fetchAll() as $r) {
+        $zid = (int)$r['zakaznik_id']; $d = roz_den_z((string)$r['preferovano']); $nove = $r['stav'] === 'zadost';
+        if ($d === '') $ks = $nove && substr((string)$r['vytvoreno'], 0, 10) >= date('Y-m-d', strtotime('-30 days')) ? ['kdykoli'] : [];
+        elseif ($d >= $dnes) $ks = [$d];
+        else $ks = $nove ? array_keys(array_filter(ROZ_DEN_ZPET, fn($n) => $d >= date('Y-m-d', strtotime("-$n days")))) : [];
+        foreach ($ks as $k) {
+            if (isset($o["den:$k"][$zid])) continue;
+            if (ctype_digit($k[0]) ? in_array($k, $ma[$zid] ?? [], true) : !empty($ma[$zid])) continue;
+            $o["den:$k"][$zid] = $r;
+        }
+    }
+    uksort($o, fn($a, $b) => (ctype_digit($a[4]) ? $a : "x$a") <=> (ctype_digit($b[4]) ? $b : "x$b"));
+    return $o;
+}
+
+/** „dnes (neděle 27. 12.)“, „zítra (pondělí 28. 12.)“, „v úterý 29. 12.“ */
+function roz_den_nazev(string $d, bool $veta = false): string
+{
+    $w = (int)date('w', strtotime($d)); $c = date('j. n.', strtotime($d)) . (substr($d, 0, 4) !== date('Y') ? ' ' . substr($d, 0, 4) : '');
+    $n = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'][$w];
+    if ($d === date('Y-m-d')) return "dnes ($n $c)";
+    if ($d === date('Y-m-d', strtotime('+1 day'))) return "zítra ($n $c)";
+    return $veta ? ['v neděli', 'v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu'][$w] . " $c" : "$n $c";
+}
+
+function roz_den_skupina(string $k): string
+{
+    $k = substr($k, 4);
+    return $k === 'kdykoli' ? 'poptávka „kdykoli“' : (isset(ROZ_DEN_ZPET[$k]) ? 'chtěli v posledních ' . ROZ_DEN_ZPET[$k] . ' dnech' : 'poptávka na ' . date('j. n.', strtotime($k)));
+}
+
+/** Klíče dnů z výběru; do kterých dnů se poptávalo, do textu e-mailu místo {den}. */
+function roz_den_text(array $skupiny): string
+{
+    $d = array_values(array_filter($skupiny, fn($k) => str_starts_with($k, 'den:')));
+    return count($d) === 1 && ctype_digit($d[0][4]) ? roz_den_nazev(substr($d[0], 4), true) : 'v nejbližších dnech';
+}
+
+/** Poptávající bez e-mailu – jen k zavolání. */
+function roz_bez_emailu(array $skupiny): array
+{
+    $o = [];
+    foreach ($skupiny as $k) foreach (roz_poptavky()[$k] ?? [] as $zid => $r) if (!filter_var(trim((string)$r['email']), FILTER_VALIDATE_EMAIL)) $o[$zid] ??= $r;
+    return $o;
+}
+
 /** Název výběru příjemců: jedna skupina nebo víc skupin najednou (klíče oddělené čárkou). */
 function roz_skupina_nazev(string $sk): string
 {
     $n = [];
-    foreach (explode(',', $sk) as $k) $n[] = roz_skupiny()[$k][0] ?? $k;
+    foreach (explode(',', $sk) as $k) $n[] = str_starts_with($k, 'den:') ? roz_den_skupina($k) : (roz_skupiny()[$k][0] ?? $k);
     return implode(' + ', $n);
 }
 
@@ -87,7 +163,10 @@ function roz_skupina_nazev(string $sk): string
 function roz_prijemci_vice(array $skupiny): array
 {
     $o = [];
-    foreach ($skupiny as $sk) $o += roz_prijemci($sk);
+    foreach ($skupiny as $sk) foreach (roz_prijemci($sk) as $k => $p) {
+        if (!isset($o[$k])) $o[$k] = $p;
+        elseif ($p['vybran'] ?? 1) $o[$k]['vybran'] = 1;
+    }
     return $o;
 }
 
@@ -102,6 +181,11 @@ function roz_prijemci(string $sk): array
         $k = mb_strtolower($email);
         if (!isset($o[$k])) $o[$k] = ['email' => $email, 'jmeno' => trim($jmeno), 'puvod' => $puvod];
     };
+    if (str_starts_with($sk, 'den:'))   // poptávka na den: už vyřízené jsou v seznamu, ale nezaškrtnuté (nejspíš termín mají)
+        foreach (roz_poptavky()[$sk] ?? [] as $z) {
+            $pridej((string)$z['email'], trim($z['jmeno'] . ' ' . $z['prijmeni']), 'chce ' . $z['preferovano'] . ' · ' . trim($z['sluzba'] . ' ' . $z['var_popis']) . ($z['stav'] === 'vyreseno' ? ' · UŽ VYŘÍZENO' : ''));
+            $k = mb_strtolower(trim((string)$z['email'])); if (isset($o[$k]) && $z['stav'] === 'vyreseno' && str_ends_with($o[$k]['puvod'], 'UŽ VYŘÍZENO')) $o[$k]['vybran'] = 0;
+        }
     $navstev = "(SELECT COUNT(*) FROM rezervace r WHERE r.zakaznik_id=z.id AND r.stav='probehlo')";
     $posl = "(SELECT MAX(zacatek) FROM rezervace r WHERE r.zakaznik_id=z.id AND r.stav='probehlo')";
     $kde = ['vsichni' => '1', 'zakaznici' => '1', 'masaze' => "$navstev > 0", 'masaze6' => "$posl >= date('now','localtime','-6 months')",
@@ -338,16 +422,16 @@ function roz_akce(array $u): void
     $id = (int)($_POST['id'] ?? 0);
     $r = $id ? q1('SELECT * FROM rozesilky WHERE id=?', [$id]) : null;
     if ($a === 'nova') {
-        $skup = array_values(array_intersect(array_keys(roz_skupiny()), array_map('strval', (array)($_POST['skupina'] ?? []))));
-        if (!$skup) { flash('Zaškrtněte aspoň jednu skupinu, komu e-mail poslat.', 'err'); presmeruj($zpet); }
+        $skup = array_values(array_intersect(array_merge(array_keys(roz_poptavky()), array_keys(roz_skupiny())), array_map('strval', (array)($_POST['skupina'] ?? []))));
+        if (!$skup) { flash('Zaškrtněte aspoň jeden den nebo skupinu, komu e-mail poslat.', 'err'); presmeruj($zpet); }
         if (in_array('vsichni', $skup, true)) $skup = ['vsichni'];   // „všichni“ už ostatní skupiny obsahuje
         $sk = implode(',', $skup);
         $s = q1('SELECT * FROM rozesilky_sablony WHERE id=?', [(int)($_POST['sablona'] ?? 0)]);
         q('INSERT INTO rozesilky(predmet,text,skupina,vytvoril,obrazek,tl_text,tl_url,sleva_proc,sleva_dni) VALUES(?,?,?,?,?,?,?,?,?)',
-            [$s['predmet'] ?? '', $s['text'] ?? "Dobrý den,\n\n\n\nVaše Thai Most", $sk, kdo(), $s['obrazek'] ?? '', $s['tl_text'] ?? '', $s['tl_url'] ?? '', (int)($s['sleva_proc'] ?? 0), (int)($s['sleva_dni'] ?? 30)]);
+            [str_replace('{den}', roz_den_text($skup), $s['predmet'] ?? ''), isset($s['text']) ? str_replace('{den}', roz_den_text($skup), $s['text']) : "Dobrý den,\n\n\n\nVaše Thai Most", $sk, kdo(), $s['obrazek'] ?? '', $s['tl_text'] ?? '', $s['tl_url'] ?? '', (int)($s['sleva_proc'] ?? 0), (int)($s['sleva_dni'] ?? 30)]);
         $rid = (int)db()->lastInsertId();
-        $ins = db()->prepare('INSERT OR IGNORE INTO rozesilky_prijemci(rozesilka_id,email,jmeno,puvod) VALUES(?,?,?,?)');
-        foreach (roz_prijemci_vice($skup) as $p) $ins->execute([$rid, $p['email'], $p['jmeno'], $p['puvod']]);
+        $ins = db()->prepare('INSERT OR IGNORE INTO rozesilky_prijemci(rozesilka_id,email,jmeno,puvod,vybran) VALUES(?,?,?,?,?)');
+        foreach (roz_prijemci_vice($skup) as $p) $ins->execute([$rid, $p['email'], $p['jmeno'], $p['puvod'], $p['vybran'] ?? 1]);
         presmeruj("$zpet&id=$rid");
     }
     if ($r && in_array($a, ['uloz', 'zkouska', 'odeslat'], true) && $r['stav'] === 'koncept') {
@@ -535,6 +619,13 @@ function stranka_rozesilky(array $u): void
         <p style="margin-top:14px"><button class="btn primary" name="akce" value="odeslat" id="rzOdeslat" data-confirm="Opravdu odeslat tento e-mail vybraným zákazníkům? Nejde to vzít zpět.">📤 Odeslat vybraným</button>
           <button class="btn" name="akce" value="smazat" data-confirm="Smazat tento koncept?">Smazat koncept</button></p>
       </section></form>
+      <?php if ($bez = roz_bez_emailu(explode(',', $r['skupina']))): ?>
+      <section class="card"><h2>📞 Nechali jen telefon (<?= count($bez) ?>)</h2>
+        <p class="muted small">Do poptávky nenapsali e-mail, rozesílka jim nepřijde. Volné místo jim nabídněte telefonem.</p>
+        <div class="rz-list"><?php foreach ($bez as $b): ?>
+          <label><span><b><?= h(trim($b['jmeno'] . ' ' . $b['prijmeni'])) ?></b> <span class="muted small">· chce <?= h($b['preferovano']) ?> · <?= h(trim($b['sluzba'] . ' ' . $b['var_popis'])) ?><?= $b['stav'] === 'vyreseno' ? ' · UŽ VYŘÍZENO' : '' ?></span></span><span class="em"><a href="tel:<?= h($b['telefon']) ?>"><?= h(telefon_cz($b['telefon'])) ?></a></span></label>
+        <?php endforeach ?></div>
+      </section><?php endif ?>
       <script>
       function rzPocitej(){var n=document.querySelectorAll('.rz-list input:checked').length;document.getElementById('rzPocet').textContent=n;document.getElementById('rzOdeslat').textContent='📤 Odeslat '+n+' '+(n===1?'příjemci':'příjemcům');}
       function rzVse(z){document.querySelectorAll('.rz-list input').forEach(function(i){i.checked=z});rzPocitej();}
@@ -566,13 +657,26 @@ function stranka_rozesilky(array $u): void
       <section class="card"><h2>✉️ Nová rozesílka</h2>
         <p class="muted small">Vyberte, komu a co chcete poslat. V dalším kroku text upravíte, odškrtnete jednotlivé lidi a pošlete si zkoušku. Zákazníkům nic neodejde, dokud nezmáčknete „Odeslat“.</p>
         <form method="post" id="rzNova"><?= csrf_pole() ?><input type="hidden" name="akce" value="nova">
+          <?php $pop = roz_poptavky(); $dny = [date('Y-m-d'), date('Y-m-d', strtotime('+1 day'))];
+            foreach (array_keys($pop) as $k) if (ctype_digit($k[4])) $dny[] = substr($k, 4);
+            $dny = array_values(array_unique($dny)); sort($dny); ?>
+          <h3 style="margin:6px 0 4px">📅 Kdo chtěl přijít v určitý den</h3>
+          <p class="muted small" style="margin:0 0 8px">Poptávky z webu podle dne, který si zákazník vybral. Hodí se, když máte volná místa. Kdo už má na ten den rezervaci v kalendáři, tady není.</p>
+          <p style="margin:0 0 8px;display:flex;flex-wrap:wrap;gap:6px" id="rzRychle">
+            <button type="button" class="btn small" data-do="0">Jen dnes</button><button type="button" class="btn small" data-do="1">Dnes a zítra</button><button type="button" class="btn small" data-do="3">Dnes + 3 dny</button><button type="button" class="btn small" data-do="7">Dnes + týden</button><button type="button" class="btn small" data-do="-1">Zrušit výběr dnů</button></p>
+          <div class="rz-skup rz-dny"><?php foreach (array_merge(array_map(fn($d) => "den:$d", $dny), ['den:zpet3', 'den:zpet7', 'den:kdykoli']) as $k): $zp = ROZ_DEN_ZPET[substr($k, 4)] ?? 0;
+              $lide = $pop[$k] ?? []; $pr = roz_prijemci($k); $bez = count(roz_bez_emailu([$k])); $vyr = count(array_filter($lide, fn($x) => $x['stav'] === 'vyreseno')); ?>
+            <label<?= $lide ? '' : ' style="opacity:.55"' ?>><input type="checkbox" name="skupina[]" value="<?= h($k) ?>" data-den="<?= ctype_digit($k[4]) ? (int)round((strtotime(substr($k, 4)) - strtotime('today')) / 86400) : '' ?>" data-e="<?= h(implode(',', array_keys(array_filter($pr, fn($x) => $x['vybran'] ?? 1)))) ?>"<?= $lide ? '' : ' disabled' ?>> <b><?= h($k === 'den:kdykoli' ? 'Napsali „kdykoli“' : ($zp ? ($zp === 7 ? 'Zpětně týden' : "Zpětně $zp dny") : mb_convert_case(mb_substr(roz_den_nazev(substr($k, 4)), 0, 1), MB_CASE_UPPER) . mb_substr(roz_den_nazev(substr($k, 4)), 1))) ?></b> <span class="muted">(<?= count($lide) ?>)</span><br>
+              <span class="muted small"><?= !$lide ? 'nikdo' : h(implode(' · ', array_filter(['e-mail: ' . count($pr), $bez ? "jen telefon: $bez" : '', $vyr ? "už vyřízeno: $vyr" : '', $zp ? 'chtěli dřív, nevyřízeno' : '', $k === 'den:kdykoli' ? 'posledních 30 dní' : '']))) ?></span></label>
+          <?php endforeach ?></div>
+          <h3 style="margin:14px 0 4px">👥 Ostatní skupiny</h3>
           <span class="muted small" style="display:block;margin-bottom:6px">Komu – můžete zaškrtnout víc skupin najednou (kdo je ve více skupinách, dostane e-mail jen jednou)</span>
           <div class="rz-skup"><?php foreach (roz_skupiny() as $k => [$n, $pop]): $pr = roz_prijemci($k); ?>
             <label title="<?= h($pop) ?>"><input type="checkbox" name="skupina[]" value="<?= $k ?>" data-e="<?= h(implode(',', array_keys($pr))) ?>"> <b><?= h($n) ?></b> <span class="muted">(<?= count($pr) ?>)</span><br><span class="muted small"><?= h($pop) ?></span></label>
           <?php endforeach ?></div>
           <p><b>Celkem příjemců: <span id="rzCelkem">0</span></b></p>
           <div class="grid3" style="align-items:end">
-          <label>Připravený e-mail<select name="sablona"><?php foreach ($sablony as $s): ?><option value="<?= (int)$s['id'] ?>"><?= h($s['nazev']) ?></option><?php endforeach ?><option value="0">– prázdný, napíšu vlastní –</option></select></label>
+          <label>Připravený e-mail<select name="sablona"><?php foreach ($sablony as $s): ?><option value="<?= (int)$s['id'] ?>"<?= str_contains($s['predmet'] . $s['text'], '{den}') ? ' data-den="1"' : '' ?>><?= h($s['nazev']) ?></option><?php endforeach ?><option value="0">– prázdný, napíšu vlastní –</option></select></label>
           <label>&nbsp;<button class="btn primary" style="width:100%">Pokračovat →</button></label>
           </div>
         </form>
@@ -581,7 +685,18 @@ function stranka_rozesilky(array $u): void
           var f = document.getElementById('rzNova'), c = document.getElementById('rzCelkem');
           function p() { var s = {}; f.querySelectorAll('input[name="skupina[]"]:checked').forEach(function (i) { (i.dataset.e || '').split(',').forEach(function (e) { if (e) s[e] = 1; }); }); c.textContent = Object.keys(s).length; }
           f.addEventListener('change', p); p();
-          f.addEventListener('submit', function (e) { if (!f.querySelector('input[name="skupina[]"]:checked')) { e.preventDefault(); c.parentNode.insertAdjacentHTML('beforeend', ' <span style="color:#b3261e;font-weight:400">– zaškrtněte aspoň jednu skupinu</span>'); } });
+          // zaškrtnutý den → nabídnout e-mail o volném místě; bez dne zase jiný (dokud si ho člověk nevybere sám)
+          var sel = f.querySelector('select[name=sablona]'), den = sel.querySelector('[data-den]'), rucne = false, jiny = sel.querySelector('option:not([data-den])');
+          sel.addEventListener('change', function () { rucne = true; });
+          function sab() { if (!den || rucne) return; sel.value = (f.querySelector('.rz-dny input:checked') ? den : jiny).value; }
+          f.addEventListener('change', function (e) { if (e.target.name === 'skupina[]') sab(); }); sab();
+          // rychlá volba: zaškrtne dny od dneška do zvoleného dne; zpětné dny a „kdykoli“ nechá, jak jsou
+          document.getElementById('rzRychle').addEventListener('click', function (e) {
+            var b = e.target.closest('button'); if (!b) return; var n = +b.dataset.do;
+            f.querySelectorAll('.rz-dny input').forEach(function (i) { if (n < 0) i.checked = false; else if (i.dataset.den !== '') i.checked = !i.disabled && +i.dataset.den <= n; });
+            f.dispatchEvent(new Event('change')); sab();
+          });
+          f.addEventListener('submit', function (e) { if (!f.querySelector('input[name="skupina[]"]:checked')) { e.preventDefault(); c.parentNode.insertAdjacentHTML('beforeend', ' <span style="color:#b3261e;font-weight:400">– zaškrtněte aspoň jeden den nebo skupinu</span>'); } });
         })();
         </script>
         <p class="muted small" style="margin-top:10px">Číslo v závorce = kolik lidí ve skupině má e-mail a není odhlášených.</p>

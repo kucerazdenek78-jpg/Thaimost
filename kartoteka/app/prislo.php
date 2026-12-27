@@ -50,6 +50,7 @@ function stranka_prislo(array $u): void
     <?php if ($zadosti): ?>
     <section class="card" id="zadosti">
       <h2>Žádosti o termín <span class="muted">(<?= count($zadosti) ?>)</span></h2>
+      <?php if (smi_upravit_tym($u)): ?><p style="margin:-4px 0 10px"><a class="btn small" href="/?r=nastaveni&amp;sekce=rozesilky">📅 Nabídnout volná místa podle dne</a></p><?php endif ?>
       <div class="pri-grid">
       <?php foreach ($zadosti as $r): $z = q1('SELECT * FROM zakaznici WHERE id=?', [$r['zakaznik_id']]); ?>
         <div class="row-item">
