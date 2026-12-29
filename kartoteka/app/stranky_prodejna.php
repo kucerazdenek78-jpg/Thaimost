@@ -2,7 +2,7 @@
 // Jednoduchý „Prodejna" režim pro recepci během přechodu na online objednávky – běží jako „čtečka"
 // na služebním telefonu/tabletu na recepci: BEZ přihlášení a BEZ navigace kartotéky, chráněno jen PINem
 // (nastaví admin ve Správě → Aplikace).
-//  1) naskenovat QR poukazu a označit ho jako uplatněný,
+//  1) naskenovat QR poukazu: ukáže se stav a zůstatek, uplatnit jde celý nebo jen část s poznámkou,
 //  2) objednávky (žádosti) z webu – tlačítko „Vyřešeno" (ručně vyřízeno, NEplánuje do kalendáře – online plánování
 //     bude až ve fázi 2 od nového roku); vyřízené zůstanou vidět označené jako „vyřízeno" (lze vrátit),
 //  3) poukazy objednané z webu k vyzvednutí – zapsat fyzické číslo předtištěného poukazu.
@@ -33,6 +33,71 @@ function prodejna_pata(): void
 </main>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw-asistent.js').catch(function(){});</script>
 </body></html><?php
+}
+
+/** Uplatnění poukazu ze čtečky: celý ($castka = null) nebo část. $videl = zůstatek, který měl člověk na obrazovce (ochrana proti dvojímu odečtení).
+ *  Vrací [true, údaje pro potvrzení] nebo [false, chyba]. */
+function prodejna_uplatnit(array $p, ?int $castka, string $pozn, int $videl): array
+{
+    $zust = (int)$p['zustatek']; $c = $castka ?? $zust;
+    if (!in_array($p['stav'], ['zaplaceno', 'vydano'], true) || $zust < 1) return [false, 'Poukaz ' . $p['kod'] . ' nejde uplatnit (stav: ' . (STAVY_POUKAZU[$p['stav']] ?? $p['stav']) . ').'];
+    if ($videl !== $zust) return [false, 'Zůstatek poukazu se mezitím změnil, nic se neodečetlo. Zkontrolujte ho a zkuste to znovu.'];
+    if ($c < 1 || $c > $zust) return [false, 'Zadejte částku od 1 do ' . kc($zust) . '. Nic se neodečetlo.'];
+    $nz = $zust - $c;
+    if (!q('UPDATE poukazy SET zustatek=?, stav=? WHERE id=? AND zustatek=? AND stav=?', [$nz, $nz > 0 ? 'vydano' : 'uplatneno', $p['id'], $zust, $p['stav']])->rowCount())
+        return [false, 'Poukaz mezitím uplatnil někdo jiný, nic se neodečetlo podruhé.'];
+    // pohyb = historie poukazu a přehledy (Pokladna, Přehledy)
+    q('INSERT INTO poukaz_pohyby(poukaz_id,castka,poznamka,kdo) VALUES(?,?,?,?)', [$p['id'], -$c, ($nz > 0 ? 'část' : 'uplatněn celý') . ' (Prodejna)' . ($pozn !== '' ? ' – ' . $pozn : ''), eet_prijal()]);
+    if (function_exists('eet_poukaz_cerpani')) eet_poukaz_cerpani($p, $c);
+    $mail = $nz === 0 && poukaz_email_uplatneno($p);
+    return [true, ['castka' => $c, 'zbyva' => $nz, 'cas' => nyni(), 'mail' => $mail]];
+}
+
+/** Naskenovaný poukaz: jasný stav, co na něm je, a uplatnění celého nebo části. */
+function prodejna_poukaz_html(array $p): string
+{
+    $st = $p['stav']; $z = (int)$p['zustatek']; $lze = in_array($st, ['zaplaceno', 'vydano'], true) && $z > 0;
+    $poh = q('SELECT * FROM poukaz_pohyby WHERE poukaz_id=? ORDER BY id DESC LIMIT 5', [$p['id']])->fetchAll();
+    $dat = fn($d) => date('j. n. Y', strtotime((string)$d)); $proslo = $p['platnost_do'] && $p['platnost_do'] < date('Y-m-d');
+    $h = $_SESSION['pd_hotovo'] ?? null; unset($_SESSION['pd_hotovo']); if (($h['id'] ?? 0) !== (int)$p['id']) $h = null;
+    ob_start(); ?>
+    <section class="pd-blok pd-karta" id="pdKarta">
+      <?php if ($h): ?>
+        <div class="pd-hlas ok"><span class="v">✅ Uplatněno <?= kc($h['castka']) ?></span>
+          <?= $h['zbyva'] > 0 ? 'Na poukazu zbývá <b>' . kc($h['zbyva']) . '</b> na příště.' : 'Poukaz je vyčerpaný a už nejde použít.' ?> <?= date('H:i', strtotime($h['cas'])) ?><?= $h['mail'] ? '<br>Kupujícímu odešel e-mail s poděkováním.' : '' ?></div>
+      <?php elseif ($lze && $proslo): ?>
+        <div class="pd-hlas poz"><span class="v">⚠️ Platnost skončila <?= $dat($p['platnost_do']) ?></span>Zbývá <?= kc($z) ?>. Než ho uplatníte, zeptejte se vedení.</div>
+      <?php elseif ($lze): ?>
+        <div class="pd-hlas ok"><span class="v">✅ Platný – zbývá <?= kc($z) ?></span><?= $z < (int)$p['hodnota'] ? 'Už se z něj čerpalo, původně měl ' . kc((int)$p['hodnota']) . '.' : 'Ještě nebyl použitý.' ?><?= $p['platnost_do'] ? ' Platí do ' . $dat($p['platnost_do']) . '.' : '' ?></div>
+      <?php elseif ($st === 'objednano'): ?>
+        <div class="pd-hlas ne"><span class="v">⏳ Nezaplacený</span>Zatím neplatí, neuplatňujte ho.<?= poukaz_platba_prevodem($p) ? ' Čeká se na platbu převodem.' : ' Zaplatit a vydat ho jde níže v Poukazech k vyzvednutí, č. ' . h(poukaz_cislo_obj($p)) . '.' ?></div>
+      <?php elseif ($st === 'uplatneno' || $z < 1): ?>
+        <div class="pd-hlas ne"><span class="v">⛔ Už uplatněný</span><?= $poh ? 'Naposledy ' . date('j. n. Y \v H:i', strtotime($poh[0]['cas'])) . ', ' . kc(abs((int)$poh[0]['castka'])) . '. ' : '' ?>Znovu použít nejde.</div>
+      <?php else: ?>
+        <div class="pd-hlas ne"><span class="v">⛔ <?= h(STAVY_POUKAZU[$st] ?? $st) ?></span>Tento poukaz neplatí.</div>
+      <?php endif ?>
+      <div class="pd-udaje">
+        <b class="s"><?= h(trim((string)$p['sluzba_text']) !== '' ? $p['sluzba_text'] : 'Poukaz na částku ' . kc((int)$p['hodnota'])) ?></b>
+        <?php if (trim((string)$p['pro_koho']) !== ''): ?><span>Pro: <b><?= h($p['pro_koho']) ?></b></span><?php endif ?>
+        <?php if (trim((string)$p['objednal_jmeno']) !== ''): ?><span>Koupil(a): <?= h($p['objednal_jmeno']) ?></span><?php endif ?>
+        <span class="muted small"><?= h($p['kod']) ?><?= trim((string)$p['vs']) !== '' ? ' · č. ' . h(poukaz_cislo_obj($p)) : '' ?><?= trim((string)$p['cislo_tisteny']) !== '' && $p['cislo_tisteny'] !== (string)poukaz_cislo_obj($p) ? ' · tištěný č. ' . h($p['cislo_tisteny']) : '' ?></span>
+      </div>
+      <?php if ($lze && !$h): ?>
+      <form method="post" id="pdUpl" data-z="<?= $z ?>"><?= csrf_pole() ?><input type="hidden" name="akce" value="uplatnit"><input type="hidden" name="poukaz_id" value="<?= (int)$p['id'] ?>"><input type="hidden" name="zustatek" value="<?= $z ?>">
+        <div class="pd-volba">
+          <label><input type="radio" name="kolik" value="cely" checked><span>Celý<small><?= kc($z) ?></small></span></label>
+          <label><input type="radio" name="kolik" value="cast"><span>Jen část<small>zbytek na příště</small></span></label>
+        </div>
+        <div id="pdCast" hidden><label class="pd-l" for="pdCastka">Kolik Kč odečíst</label><input id="pdCastka" name="castka" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="např. 800"></div>
+        <label class="pd-l" for="pdPozn">Poznámka (nepovinné)</label><input id="pdPozn" name="pozn" autocomplete="off" maxlength="150" placeholder="např. masérka, jaká masáž">
+        <p class="pd-souhrn" id="pdSouhrn" aria-live="polite"></p>
+        <button class="btn primary big" id="pdBtn">Uplatnit</button>
+      </form>
+      <?php endif ?>
+      <?php if ($poh): ?><details class="pd-hist"<?= $z > 0 ? ' open' : '' ?>><summary>Co se z něj čerpalo</summary><?php foreach ($poh as $x): ?><div><?= date('j. n. Y H:i', strtotime($x['cas'])) ?> · <b><?= kc(abs((int)$x['castka'])) ?></b><?= $x['poznamka'] !== '' ? ' · ' . h($x['poznamka']) : '' ?></div><?php endforeach ?></details><?php endif ?>
+      <div class="pd-dal"><?php if ($h || !$lze): ?><button type="button" class="btn primary" id="pdScan2">📷 Načíst další</button><?php endif ?><a class="btn" href="/?r=prodejna"><?= $lze && !$h ? 'Zrušit, nic neodečítat' : 'Zavřít' ?></a></div>
+    </section>
+    <?php return (string)ob_get_clean();
 }
 
 function stranka_prodejna(): void
@@ -90,17 +155,11 @@ function stranka_prodejna(): void
         } elseif ($akce === 'uplatnit') {
             $id = (int)($_POST['poukaz_id'] ?? 0);
             $p = q1('SELECT * FROM poukazy WHERE id=?', [$id]);
-            if ($p && in_array($p['stav'], ['zaplaceno', 'vydano'], true)) {
-                q("UPDATE poukazy SET stav='uplatneno', zustatek=0 WHERE id=?", [$id]);
-                // i uplatnění ze čtečky má být v historii poukazu a v přehledech (Pokladna, Přehledy)
-                if ((int)$p['zustatek'] > 0) q('INSERT INTO poukaz_pohyby(poukaz_id,castka,poznamka,kdo) VALUES(?,?,?,?)', [$id, -(int)$p['zustatek'], 'uplatněn celý (Prodejna)', function_exists('eet_prijal') ? eet_prijal() : kdo()]);
-                poukaz_email_uplatneno($p);
-                flash('Poukaz ' . $p['kod'] . ' označen jako uplatněný.');
-                if (function_exists('eet_poukaz_cerpani')) eet_poukaz_cerpani($p, (int)$p['zustatek']);
-            } elseif ($p) {
-                flash('Poukaz ' . $p['kod'] . ' nelze uplatnit (stav: ' . (STAVY_POUKAZU[$p['stav']] ?? $p['stav']) . ').', 'chyba');
-            }
-            presmeruj('/?r=prodejna' . ($p ? '&kod=' . urlencode($p['kod']) : ''));
+            if (!$p) { flash('Poukaz nenalezen.', 'chyba'); presmeruj('/?r=prodejna'); }
+            [$ok, $txt] = prodejna_uplatnit($p, ($_POST['kolik'] ?? 'cely') === 'cast' ? (int)preg_replace('~\D~', '', (string)($_POST['castka'] ?? '')) : null,
+                mb_substr(trim(preg_replace('~\s+~u', ' ', (string)($_POST['pozn'] ?? ''))), 0, 150), (int)($_POST['zustatek'] ?? -1));
+            if ($ok) $_SESSION['pd_hotovo'] = ['id' => $id] + $txt; else flash($txt, 'chyba');
+            presmeruj('/?r=prodejna&kod=' . urlencode($p['kod']));
         } elseif ($akce === 'vyreseno') {
             $id = (int)($_POST['rez_id'] ?? 0);
             q("UPDATE rezervace SET stav='vyreseno' WHERE id=? AND stav='zadost'", [$id]);
@@ -171,6 +230,16 @@ function stranka_prodejna(): void
     .pd-pocet{display:inline-block;min-width:1.5em;text-align:center;background:#e9e2d5;border-radius:999px;padding:1px 9px;font-size:.82rem;font-weight:700}
     .pd-pocet.pd-upoz{background:#c0392b;color:#fff}
     .pd-poukaz,.pd-nenalezen{margin-top:12px;padding:12px;border:1px solid var(--line,#e5ddd0);border-radius:12px;background:var(--paper,#faf7f1)}
+    .pd-karta{border:2px solid #6b4a2b;padding:14px}
+    .pd-hlas{border-radius:12px;padding:12px 14px;line-height:1.45}.pd-hlas .v{display:block;font-size:1.3rem;font-weight:800;line-height:1.25;margin-bottom:2px}
+    .pd-hlas.ok{background:#e2f2e8;color:#17573a}.pd-hlas.ne{background:#fbe6e3;color:#8f1f17}.pd-hlas.poz{background:#fff0d6;color:#7d4a00}
+    .pd-udaje{display:flex;flex-direction:column;gap:2px;margin:12px 2px}.pd-udaje .s{font-size:1.08rem}
+    .pd-volba{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pd-volba label{position:relative;display:block;margin:0;cursor:pointer}.pd-volba input{position:absolute;opacity:0;width:1px;height:1px}
+    .pd-volba span{display:block;text-align:center;border:2px solid var(--line,#d9cdbb);border-radius:12px;padding:10px 6px;font-weight:700;font-size:1.08rem;background:#fff;color:#3a2b1d}.pd-volba small{display:block;font-weight:400;font-size:.85rem}
+    .pd-volba input:checked+span{border-color:#6b4a2b;background:#6b4a2b;color:#fff}.pd-volba input:focus-visible+span{outline:3px solid #c69c5d}
+    .pd-karta .pd-l{display:block;margin:12px 0 4px;font-size:.92rem}.pd-karta form input:not([type=radio]):not([type=hidden]){width:100%;box-sizing:border-box;font-size:1.05rem;padding:11px}#pdCastka{font-size:1.4rem!important;font-weight:700}
+    .pd-souhrn{margin:12px 0 8px;font-weight:700}.pd-hist{margin-top:12px;font-size:.92rem;line-height:1.6}.pd-hist summary{cursor:pointer;font-weight:700}
+    .pd-dal{display:flex;gap:8px;margin-top:12px}.pd-dal .btn{flex:1;text-align:center;box-sizing:border-box}
     .pd-vyr .btn{white-space:nowrap}
     .pd-hotovo{opacity:.62}
     .pd-hotovo .pd-stav{color:#3f7d53;font-weight:700}
@@ -203,27 +272,16 @@ function stranka_prodejna(): void
 
     <div id="pdPush" class="pd-blok" style="display:none;background:#f3ede4"></div>
 
+    <?php if ($skenP): ?><?= prodejna_poukaz_html($skenP) ?>
+    <?php elseif ($skenKod !== ''): ?>
+    <section class="pd-blok pd-karta" id="pdKarta"><div class="pd-hlas ne"><span class="v">❓ Poukaz nenalezen</span>Kód <b><?= h(mb_substr($skenKod, 0, 80)) ?></b> v kartotéce není. Zkuste ho načíst znovu nebo opsat číslo z poukazu. Může to být starší papírový poukaz.</div>
+      <div class="pd-dal"><button type="button" class="btn primary" id="pdScan2">📷 Načíst znovu</button><a class="btn" href="/?r=prodejna">Zavřít</a></div></section>
+    <?php endif ?>
     <div class="pd-top<?= $skenKod === '' ? ' pd-pevne' : '' ?>">
     <section class="pd-blok">
       <h2>📷 Poukaz – uplatnit</h2>
       <button type="button" class="btn big" id="pdScan">📷 Naskenovat QR poukazu</button>
       <div class="field" style="margin-top:8px"><input id="pdKod" autocomplete="off" placeholder="nebo zadej kód ručně a stiskni Enter"></div>
-      <?php if ($skenKod !== ''): ?>
-        <?php if ($skenP): ?>
-          <div class="pd-poukaz">
-            <div><b><?= h($skenP['kod']) ?></b> — <?= h(STAVY_POUKAZU[$skenP['stav']] ?? $skenP['stav']) ?>, zůstatek <?= kc($skenP['zustatek']) ?><?= $skenP['platnost_do'] ? ', platí do ' . date('j. n. Y', strtotime((string)$skenP['platnost_do'])) : '' ?></div>
-            <div class="muted small"><?= h((string)($skenP['sluzba_text'] ?? '')) ?><?= ($skenP['pro_koho'] ?? '') ? ' · pro ' . h($skenP['pro_koho']) : '' ?></div>
-            <?php if (in_array($skenP['stav'], ['zaplaceno', 'vydano'], true)): ?>
-              <form method="post" style="margin-top:10px"><?= csrf_pole() ?><input type="hidden" name="akce" value="uplatnit"><input type="hidden" name="poukaz_id" value="<?= (int)$skenP['id'] ?>"><button class="btn big">✅ Označit jako uplatněný</button></form>
-            <?php else: ?>
-              <p class="muted small" style="margin:8px 0 0">Tento poukaz nelze uplatnit (stav <?= h(STAVY_POUKAZU[$skenP['stav']] ?? $skenP['stav']) ?>).</p>
-            <?php endif ?>
-            <p class="small" style="margin:8px 0 0"><a href="/?r=prodejna">zavřít</a></p>
-          </div>
-        <?php else: ?>
-          <p class="pd-nenalezen">Kód <b><?= h($skenKod) ?></b> nenalezen v kartotéce (starší papírová série?). <a href="/?r=prodejna">zavřít</a></p>
-        <?php endif ?>
-      <?php endif ?>
     </section>
 
     <div class="pd-taby">
@@ -333,9 +391,31 @@ function stranka_prodejna(): void
     (function(){
       var b=document.getElementById('pdScan'), i=document.getElementById('pdKod');
       function go(code){ code=(code||'').trim(); if(code) location='/?r=prodejna&kod='+encodeURIComponent(code); }
-      if(b) b.addEventListener('click', function(){ if(window.ThaiScan) ThaiScan.open(function(t){
+      function sken(){ if(window.ThaiScan) ThaiScan.open(function(t){
+        try{ if(navigator.vibrate) navigator.vibrate(80); }catch(e){}
         var m=String(t).match(/[?&]k=([A-Za-z0-9]{6,})/); go(m?m[1]:t);
-      }); });
+      }); }
+      if(b) b.addEventListener('click', sken);
+      var b2=document.getElementById('pdScan2'); if(b2) b2.addEventListener('click', sken);
+      // uplatnění: celý / část, co se odečte a co zbude, potvrzení, jen jedno odeslání
+      var f=document.getElementById('pdUpl');
+      if(f){
+        var z=+f.dataset.z, cast=document.getElementById('pdCast'), c=document.getElementById('pdCastka'), s=document.getElementById('pdSouhrn'), bt=document.getElementById('pdBtn'), odeslano=false;
+        var kc=function(n){ return String(n).replace(/\B(?=(\d{3})+$)/g,'\u00a0')+'\u00a0Kč'; };
+        var stav=function(){
+          var part=f.querySelector('[name=kolik]:checked').value==='cast', n=part?+c.value.replace(/\D/g,''):z, ok=n>0&&n<=z;
+          cast.hidden=!part; bt.disabled=!ok;
+          s.textContent=ok?'Odečte se '+kc(n)+', zbude '+kc(z-n)+'.':(n>z?'Na poukazu je jen '+kc(z)+'.':'Napište, kolik se má odečíst.');
+          bt.textContent=ok?(n===z?'✅ Uplatnit celý poukaz':'✅ Odečíst '+kc(n)):'Uplatnit'; return {ok:ok,n:n};
+        };
+        f.addEventListener('input', stav);
+        f.addEventListener('change', function(e){ stav(); if(e.target.name==='kolik'&&e.target.value==='cast') c.focus(); });
+        f.addEventListener('submit', function(e){
+          var r=stav(); if(!r.ok||odeslano||!confirm('Odečíst z poukazu '+kc(r.n)+'?\n'+(r.n===z?'Poukaz bude vyčerpaný a už nepůjde použít.':'Na příště zbude '+kc(z-r.n)+'.'))){ e.preventDefault(); return; }
+          odeslano=true; setTimeout(function(){ bt.disabled=true; bt.textContent='Ukládám…'; },0);
+        });
+        stav();
+      }
       if(i) i.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); go(i.value); } });
       // automatická obnova kvůli novým objednávkám (každých 60 s), když se needituje a není otevřený naskenovaný poukaz
       setInterval(function(){ var ae=document.activeElement; if(!/[?&]kod=/.test(location.search) && (!ae||ae.tagName!=='INPUT') && !((document.getElementById('pdHledat')||{}).value)) location.reload(); }, 60000);
