@@ -53,6 +53,30 @@ function prodejna_uplatnit(array $p, ?int $castka, string $pozn, int $videl): ar
     return [true, ['castka' => $c, 'zbyva' => $nz, 'cas' => nyni(), 'mail' => $mail]];
 }
 
+/** Text bez háčků, čárek a velikosti písmen – pro hledání podle jména. */
+function prodejna_bez(string $t): string
+{
+    return strtr(mb_strtolower($t), ['á' => 'a', 'č' => 'c', 'ď' => 'd', 'é' => 'e', 'ě' => 'e', 'í' => 'i', 'ň' => 'n', 'ó' => 'o', 'ř' => 'r', 'š' => 's', 'ť' => 't', 'ú' => 'u', 'ů' => 'u', 'ý' => 'y', 'ž' => 'z', 'ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'ľ' => 'l', 'ĺ' => 'l', 'ô' => 'o', 'ŕ' => 'r']);
+}
+
+/** Poukazy podle části kódu (nadiktovaný konec), čísla objednávky, čísla tištěného poukazu, jména nebo telefonu. Nejdřív přesná shoda a konec kódu, platné před neplatnými. */
+function prodejna_najdi(string $dotaz): array
+{
+    $k = preg_replace('~[^A-Z0-9]~', '', strtoupper(prodejna_bez($dotaz))); $slova = preg_split('~\s+~u', trim(prodejna_bez($dotaz)), -1, PREG_SPLIT_NO_EMPTY);
+    if (strlen($k) < 3) return [];
+    $cis = ctype_digit($k); $o = []; $kt = $cis && strlen($k) > 9 ? preg_replace('~^(00)?420~', '', $k) : $k;   // telefon i s předvolbou
+    foreach (q("SELECT p.*, z.telefon AS drz_tel, TRIM(z.jmeno || ' ' || z.prijmeni) AS drz_jmeno FROM poukazy p LEFT JOIN zakaznici z ON z.id=p.zakaznik_id WHERE p.zdroj<>'vzor' ORDER BY p.id DESC")->fetchAll() as $p) {
+        $kod = preg_replace('~[^A-Z0-9]~', '', strtoupper($p['kod'])); $ct = preg_replace('~[^A-Z0-9]~', '', strtoupper((string)$p['cislo_tisteny']));
+        $vs = (string)$p['vs']; $jm = prodejna_bez($p['objednal_jmeno'] . ' ' . $p['pro_koho'] . ' ' . $p['od_koho'] . ' ' . $p['drz_jmeno']); $tel = preg_replace('~[^\d|]~', '', $p['objednal_tel'] . '|' . $p['drz_tel']);
+        $b = in_array($k, [$kod, $vs, $ct], true) ? 0 : (str_ends_with($kod, $k) ? 1 : (str_contains($kod, $k) || ($vs !== '' && str_contains($vs, $k)) || ($ct !== '' && str_contains($ct, $k)) ? 2 : 9));
+        if ($b === 9 && $cis && strlen($kt) >= 4 && str_contains($tel, $kt)) $b = 3;
+        if ($b === 9 && !$cis && $slova && !array_filter($slova, fn($x) => !str_contains($jm, $x))) $b = 3;
+        if ($b < 9) $o[] = [$b, in_array($p['stav'], ['zaplaceno', 'vydano'], true) && (int)$p['zustatek'] > 0 ? 0 : 1, $p];
+    }
+    usort($o, fn($a, $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);   // shodné drží pořadí od nejnovějších
+    return $o;
+}
+
 /** Naskenovaný poukaz: jasný stav, co na něm je, a uplatnění celého nebo části. */
 function prodejna_poukaz_html(array $p): string
 {
@@ -202,6 +226,16 @@ function stranka_prodejna(): void
         return;
     }
 
+    // našeptávač poukazů (volá ho políčko pro ruční zadání)
+    if (isset($_GET['najdi'])) {
+        $vse = prodejna_najdi(mb_substr((string)$_GET['najdi'], 0, 60)); $r = [];
+        foreach (array_slice($vse, 0, 8) as [$b, $nz, $p]) $r[] = ['kod' => $p['kod'], 'presne' => $b === 0, 'plati' => $nz === 0, 'cislo' => (string)poukaz_cislo_obj($p),
+            'stav' => $nz === 0 ? 'zbývá ' . kc((int)$p['zustatek']) : (STAVY_POUKAZU[$p['stav']] ?? $p['stav']), 'popis' => trim((string)$p['sluzba_text']) !== '' ? $p['sluzba_text'] : 'na částku ' . kc((int)$p['hodnota']),
+            'kdo' => trim((string)$p['objednal_jmeno']), 'pro' => trim((string)$p['pro_koho']), 'tel' => trim((string)$p['objednal_tel']) !== '' ? telefon_cz((string)$p['objednal_tel']) : ''];
+        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+        echo json_encode(['celkem' => count($vse), 'poukazy' => $r], JSON_UNESCAPED_UNICODE); return;
+    }
+
     // --- odemčeno: samotná Prodejna ---
     $zadosti = q("SELECT r.*, z.jmeno, z.prijmeni, z.telefon, s.nazev AS sluzba, v.popis AS var_popis
         FROM rezervace r JOIN zakaznici z ON z.id=r.zakaznik_id LEFT JOIN varianty v ON v.id=r.varianta_id
@@ -230,6 +264,9 @@ function stranka_prodejna(): void
     .pd-pocet{display:inline-block;min-width:1.5em;text-align:center;background:#e9e2d5;border-radius:999px;padding:1px 9px;font-size:.82rem;font-weight:700}
     .pd-pocet.pd-upoz{background:#c0392b;color:#fff}
     .pd-poukaz,.pd-nenalezen{margin-top:12px;padding:12px;border:1px solid var(--line,#e5ddd0);border-radius:12px;background:var(--paper,#faf7f1)}
+    .pd-nab{margin-top:8px;max-height:52vh;overflow:auto;border:1px solid var(--line,#e5ddd0);border-radius:12px;background:#fff}.pd-nab p{margin:0;padding:12px}
+    .pd-nab a{display:block;padding:11px 12px;border-top:1px solid var(--line,#eee);color:inherit;text-decoration:none;line-height:1.4}.pd-nab a:first-child{border-top:0}.pd-nab a:active,.pd-nab a:focus{background:#f6efe4}
+    .pd-nab .r{display:flex;justify-content:space-between;gap:10px}.pd-nab .k{font-weight:800}.pd-nab .st{font-weight:700;color:#17573a;white-space:nowrap}.pd-nab .ne{opacity:.6}.pd-nab .ne .st{color:#8f1f17}.pd-nab mark{background:#ffe2a8;color:inherit;border-radius:3px}
     .pd-karta{border:2px solid #6b4a2b;padding:14px}
     .pd-hlas{border-radius:12px;padding:12px 14px;line-height:1.45}.pd-hlas .v{display:block;font-size:1.3rem;font-weight:800;line-height:1.25;margin-bottom:2px}
     .pd-hlas.ok{background:#e2f2e8;color:#17573a}.pd-hlas.ne{background:#fbe6e3;color:#8f1f17}.pd-hlas.poz{background:#fff0d6;color:#7d4a00}
@@ -281,7 +318,8 @@ function stranka_prodejna(): void
     <section class="pd-blok">
       <h2>📷 Poukaz – uplatnit</h2>
       <button type="button" class="btn big" id="pdScan">📷 Naskenovat QR poukazu</button>
-      <div class="field" style="margin-top:8px"><input id="pdKod" autocomplete="off" placeholder="nebo zadej kód ručně a stiskni Enter"></div>
+      <div class="field" style="margin-top:8px"><input id="pdKod" type="search" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="search" maxlength="60" aria-label="Hledat poukaz" placeholder="🔍 konec kódu, příjmení, telefon"></div>
+      <div id="pdNab" class="pd-nab" aria-live="polite" hidden></div>
     </section>
 
     <div class="pd-taby">
@@ -416,9 +454,37 @@ function stranka_prodejna(): void
         });
         stav();
       }
-      if(i) i.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); go(i.value); } });
+      // ruční zadání: našeptává poukazy podle části kódu, čísla nebo jména; klepnutí otevře uplatnění
+      var nab=document.getElementById('pdNab'), cas=null, pocitadlo=0;
+      function el(t,c,x){ var e=document.createElement(t); if(c) e.className=c; if(x!=null) e.textContent=x; return e; }
+      function zvyrazni(kod,q){ var s=el('span','k'), n=q.toUpperCase().replace(/[^A-Z0-9]/g,''), ciste='', poz=[]; for(var j=0;j<kod.length;j++) if(/[A-Z0-9]/i.test(kod[j])){ ciste+=kod[j].toUpperCase(); poz.push(j); }
+        var a=n?ciste.lastIndexOf(n):-1; if(a<0){ s.textContent=kod; return s; } var od=poz[a], ko=poz[a+n.length-1]+1;
+        s.appendChild(document.createTextNode(kod.slice(0,od))); s.appendChild(el('mark','',kod.slice(od,ko))); s.appendChild(document.createTextNode(kod.slice(ko))); return s; }
+      function ukaz(o,q){
+        nab.innerHTML=''; nab.hidden=false;
+        if(!o.poukazy.length){ nab.appendChild(el('p','muted','Nic nenalezeno. Zkus jinou část kódu, číslo objednávky, příjmení nebo telefon.')); return; }
+        o.poukazy.forEach(function(p){
+          var a=el('a',p.plati?'':'ne'), r=el('div','r'); a.href='/?r=prodejna&kod='+encodeURIComponent(p.kod);
+          r.appendChild(zvyrazni(p.kod,q)); r.appendChild(el('span','st',p.stav)); a.appendChild(r);
+          a.appendChild(el('div','',p.popis)); a.appendChild(el('div','muted small',['č. '+p.cislo,p.kdo?'koupil(a) '+p.kdo:'',p.tel,p.pro?'pro '+p.pro:''].filter(Boolean).join(' · '))); nab.appendChild(a);
+        });
+        if(o.celkem>o.poukazy.length) nab.appendChild(el('p','muted small','Nalezeno '+o.celkem+', ukazuje se prvních '+o.poukazy.length+'. Napiš víc znaků.'));
+      }
+      function najdi(enter){
+        var q=i.value.trim(), t=++pocitadlo; clearTimeout(cas);
+        if(q.replace(/[^\p{L}\d]/gu,'').length<3){ nab.hidden=!enter; if(enter){ nab.innerHTML=''; nab.appendChild(el('p','muted','Napiš aspoň 3 znaky.')); } return; }
+        fetch('/?r=prodejna&najdi='+encodeURIComponent(q),{credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(o){
+          if(t!==pocitadlo) return;
+          if(enter){ var p=o.poukazy.filter(function(x){ return x.presne; }); if(p.length===1) return go(p[0].kod); if(o.celkem===1) return go(o.poukazy[0].kod); }
+          ukaz(o,q);
+        }).catch(function(){ if(t!==pocitadlo) return; if(enter) return go(q); nab.hidden=false; nab.innerHTML=''; nab.appendChild(el('p','muted','Hledání se nepovedlo. Zkontroluj připojení a zkus to znovu.')); });
+      }
+      if(i){
+        i.addEventListener('input', function(){ clearTimeout(cas); cas=setTimeout(function(){ najdi(false); },250); });
+        i.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); najdi(true); } });
+      }
       // automatická obnova kvůli novým objednávkám (každých 60 s), když se needituje a není otevřený naskenovaný poukaz
-      setInterval(function(){ var ae=document.activeElement; if(!/[?&]kod=/.test(location.search) && (!ae||ae.tagName!=='INPUT') && !((document.getElementById('pdHledat')||{}).value)) location.reload(); }, 60000);
+      setInterval(function(){ var ae=document.activeElement; if(!/[?&]kod=/.test(location.search) && (!ae||ae.tagName!=='INPUT') && !((document.getElementById('pdHledat')||{}).value) && !(i&&i.value)) location.reload(); }, 60000);
     })();
     </script>
     <script>
