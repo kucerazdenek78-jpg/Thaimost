@@ -26,6 +26,7 @@ TODAY = date.today().isoformat()
 GMAPS = "https://www.google.com/maps?cid=13481975087391624487"
 RATING, REVIEWS = "4,8", "240"          # stejné hodnoty jako v index.html (aggregateRating)
 GDPR_PLATNOST = "19. 11. 2026"          # datum účinnosti zásad GDPR (neposouvá se regenerací)
+CENIK_PLATNOST = "3. 1. 2027"           # datum účinnosti ceníku na stránce sluzby/
 
 # Meta Pixel + cookie lišta – vkládá se před </head> na každou generovanou stránku.
 # Shodné se zbytkem webu (index.html, firma.html); cesty jsou absolutní, blok je na všech stránkách stejný.
@@ -327,6 +328,7 @@ def page_sluzby():
     body = f"""{crumbs_html(R, crumbs)}<main><section class="hub"><div class="wrap">
   <span class="eyebrow">Služby a ceník</span>
   <h1>Thajské masáže v Mostě – masáže a ceník</h1>
+  <p class="cenik-platnost" style="font-size:.9rem;color:var(--teak);opacity:.8;margin:6px 0 0">Ceník platný od {CENIK_PLATNOST}.</p>
   <p class="lead">Kompletní nabídka salonu Thai Most: {len(SLUZBY)} masáží a rituálů v rukou rodilých Thajek a Filipínek s certifikací školy Wat Pho. Ke všem procedurám karafa vody zdarma, každá šestá masáž s věrnostní kartičkou zdarma. Objednat se můžete <a href="{R}#objednat">online</a> nebo na <a href="{TEL_HREF}">{TEL}</a>.</p>
   <div class="sub-btns"><a class="btn btn-dark" href="{R}#objednat">Objednat termín</a><a class="btn btn-gold" href="{R}nabidka-masazi.pdf">Stáhnout nabídku masáží (PDF)</a><a class="btn btn-ghost" style="color:var(--teak)" href="{R}darkove-poukazy/">Dárkové poukazy</a></div>
   <h2>Masáže</h2>
